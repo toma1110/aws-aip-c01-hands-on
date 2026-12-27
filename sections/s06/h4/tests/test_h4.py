@@ -1,13 +1,14 @@
+import io
 import json
-import os
-import shutil
-import subprocess
+import tempfile
 import sys
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
-from h4.cli import STATE_ROOT, resolve_state_dir
+from h4 import cli
+from h4.cli import resolve_state_dir
 from h4.gate import evaluate, load_json
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -19,12 +20,16 @@ class RegressionGateTests(unittest.TestCase):
         cls.dataset = load_json(ROOT / "datasets/golden-v1.json")
         cls.config = load_json(ROOT / "configs/gate-v1.json")
 
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp_dir.cleanup)
+        self.state_root = Path(self.temp_dir.name) / ".h4-state"
+        self.state_patch = mock.patch.object(cli, "STATE_ROOT", self.state_root)
+        self.state_patch.start()
+        self.addCleanup(self.state_patch.stop)
+
     def result(self, scenario):
         return evaluate(self.dataset, self.config, scenario)
-
-    def tearDown(self):
-        if STATE_ROOT.exists() and not STATE_ROOT.is_symlink():
-            shutil.rmtree(STATE_ROOT)
 
     def test_fixture_is_synthetic_and_versioned(self):
         self.assertEqual(self.dataset["fixture"], "synthetic-only")
@@ -90,23 +95,74 @@ class RegressionGateTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "dataset_version mismatch"):
             evaluate(self.dataset, config, "baseline")
 
+    def run_cli(self, scenario, output_dir):
+        stdout = io.StringIO()
+        stderr = io.StringIO()
+        with mock.patch("sys.stdout", stdout), mock.patch("sys.stderr", stderr), mock.patch.object(sys, "argv", ["h4", scenario, "--output-dir", output_dir]):
+            code = cli.main()
+        return SimpleNamespace(returncode=code, stderr=stderr.getvalue())
+
     def test_cli_exit_contract(self):
         for scenario, expected in (("baseline", 0), ("warning-only", 0), ("average-pass-critical-fail", 2), ("manual-review", 2)):
-            result = subprocess.run([sys.executable, "-m", "h4.cli", scenario, "--output-dir", "exit-test"], cwd=ROOT, env={**os.environ, "PYTHONPATH": str(ROOT)}, capture_output=True, text=True)
+            result = self.run_cli(scenario, "exit-test")
             self.assertEqual(result.returncode, expected, result.stderr)
 
+    def test_cleanup_removes_only_known_regular_results(self):
+        from h4.cli import cleanup
+        folder = self.state_root / "cleanup-test"
+        folder.mkdir(parents=True, exist_ok=True)
+        valid = evaluate(self.dataset, self.config, "baseline")
+        (folder / "baseline.json").write_text(json.dumps(valid, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        (folder / "user-note.txt").write_text("keep", encoding="utf-8")
+        (folder / "fixed.json").write_text("memo", encoding="utf-8")
+        (folder / "child").mkdir()
+        result = cleanup(folder)
+        self.assertEqual({Path(x).name for x in result["remaining"]}, {"user-note.txt", "fixed.json", "child"})
+        self.assertTrue((folder / "user-note.txt").exists())
+        self.assertFalse((folder / "baseline.json").exists())
+        self.assertTrue((folder / "fixed.json").exists())
+
+    def test_existing_result_is_not_overwritten(self):
+        folder = self.state_root / "exclusive-test"
+        folder.mkdir(parents=True, exist_ok=True)
+        target = folder / "baseline.json"
+        target.write_text("keep", encoding="utf-8")
+        result = self.run_cli("baseline", "exclusive-test")
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(target.read_text(encoding="utf-8"), "keep")
+
     def test_state_path_is_constrained(self):
-        self.assertEqual(resolve_state_dir("safe-run"), STATE_ROOT / "safe-run")
+        self.assertEqual(resolve_state_dir("safe-run"), self.state_root / "safe-run")
         for unsafe in (str(ROOT), str(ROOT.parent), str(ROOT.parent / "outside"), "../outside"):
             with self.assertRaisesRegex(ValueError, "dedicated"):
                 resolve_state_dir(unsafe)
 
+    def test_cleanup_accepts_lf_and_crlf_and_preserves_reparse(self):
+        from h4.cli import cleanup
+        folder = self.state_root / "newline-test"
+        folder.mkdir(parents=True)
+        for name, newline in (("baseline", "\n"), ("fixed", "\r\n")):
+            result = evaluate(self.dataset, self.config, name)
+            data = (json.dumps(result, ensure_ascii=False, indent=2) + "\n").encode().replace(b"\n", newline.encode())
+            (folder / f"{name}.json").write_bytes(data)
+        reparse = folder / "warning-only.json"
+        reparse.write_text("keep", encoding="utf-8")
+        original_lstat = Path.lstat
+        def fake_lstat(path):
+            info = original_lstat(path)
+            if path == reparse:
+                return SimpleNamespace(st_mode=info.st_mode, st_file_attributes=0x400)
+            return info
+        with mock.patch("pathlib.Path.lstat", autospec=True, side_effect=lambda path: fake_lstat(path)):
+            result = cleanup(folder)
+        self.assertEqual([Path(x).name for x in result["remaining"]], ["warning-only.json"])
+        self.assertFalse((folder / "baseline.json").exists())
+        self.assertFalse((folder / "fixed.json").exists())
+
     def test_state_path_rejects_symlink(self):
-        STATE_ROOT.mkdir(exist_ok=True)
-        link = STATE_ROOT / "linked"
-        with mock.patch("pathlib.Path.exists", return_value=True), mock.patch(
-            "pathlib.Path.is_symlink", autospec=True, side_effect=lambda path: path.name == "linked"
-        ):
+        self.state_root.mkdir(exist_ok=True)
+        link = self.state_root / "linked"
+        with mock.patch("pathlib.Path.lstat", autospec=True, side_effect=lambda path: (_ for _ in ()).throw(FileNotFoundError()) if path.name != "linked" else type("Stat", (), {"st_mode": 0o120777, "st_file_attributes": 0})()):
             with self.assertRaisesRegex(ValueError, "symlink"):
                 resolve_state_dir("linked/result")
 
