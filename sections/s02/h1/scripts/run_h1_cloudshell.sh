@@ -5,9 +5,27 @@ REGION="us-east-1"
 DOCUMENTS_JSON="${1:-documents.json}"
 QUERIES_JSON="${2:-queries.json}"
 RUN_ID="${3:-$(date -u +%Y%m%d-%H%M%S)}"
+[[ "$RUN_ID" =~ ^[a-z0-9-]{1,24}$ ]] || { echo "RUN_ID must contain 1-24 lowercase letters, digits, or hyphens" >&2; exit 2; }
+[[ -f "$DOCUMENTS_JSON" ]] || { echo "documents file not found: $DOCUMENTS_JSON" >&2; exit 2; }
+[[ -f "$QUERIES_JSON" ]] || { echo "queries file not found: $QUERIES_JSON" >&2; exit 2; }
+python3 - "$DOCUMENTS_JSON" "$QUERIES_JSON" <<'PY'
+import json, re, sys
+from pathlib import Path
+documents = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+queries = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
+if len(documents) != 4 or len(queries) != 4:
+    raise SystemExit("documents and queries must each contain exactly 4 entries")
+for item in documents:
+    if not re.fullmatch(r"[a-z0-9-]+", item["id"]):
+        raise SystemExit("invalid document id")
+for item in queries:
+    if not re.fullmatch(r"[a-z0-9-]+", item["id"]):
+        raise SystemExit("invalid query id")
+PY
 ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text --no-cli-pager)
 PREFIX="aip-c01-h1-${RUN_ID}"
-SRC_BUCKET="${PREFIX}-${ACCOUNT_ID}-src"
+BUCKET_SUFFIX=$(python3 -c 'import secrets; print(secrets.token_hex(10))')
+SRC_BUCKET="${PREFIX}-${BUCKET_SUFFIX}-src"
 VECTOR_BUCKET="${PREFIX}-vectors"
 INDEX_NAME="${PREFIX}-index"
 ROLE_NAME="${PREFIX}-kb-role"
@@ -18,7 +36,10 @@ MODEL_ID="amazon.titan-embed-text-v2:0"
 GEN_MODEL_ID="us.amazon.nova-micro-v1:0"
 WORKDIR="$HOME/${PREFIX}"
 
-mkdir -p "$WORKDIR/documents" "$WORKDIR/results"
+umask 077
+mkdir "$WORKDIR" || { echo "work directory already exists: $WORKDIR" >&2; exit 2; }
+mkdir "$WORKDIR/documents" "$WORKDIR/results"
+printf 'H1_RUN_ID=%s\n' "$RUN_ID"
 export AWS_PAGER=""
 
 KB_ID=""
@@ -32,6 +53,8 @@ ROLE_CREATED=0
 KB_CREATED=0
 DS_CREATED=0
 CLEANUP_DONE=0
+CLEANUP_STARTED=0
+UPLOAD_KEYS=()
 
 run_json() {
   aws "$@" --region "$REGION" --output json --no-cli-pager
@@ -72,7 +95,10 @@ wait_ingestion() {
 }
 
 cleanup() {
+  [[ "$CLEANUP_STARTED" == "1" ]] && return 0
+  CLEANUP_STARTED=1
   set +e
+  local cleanup_unknown=0
 
   if [[ "$DS_CREATED" == "1" && -n "$KB_ID" && -n "$DS_ID" ]]; then
     run_json bedrock-agent delete-data-source --knowledge-base-id "$KB_ID" --data-source-id "$DS_ID" >/dev/null 2>&1
@@ -105,8 +131,10 @@ cleanup() {
   fi
 
   if [[ "$SRC_CREATED" == "1" ]]; then
-    aws s3 rm "s3://${SRC_BUCKET}/" --recursive --region "$REGION" --no-cli-pager >/dev/null 2>&1
-    run_json s3api delete-bucket --bucket "$SRC_BUCKET" >/dev/null 2>&1
+    for key in "${UPLOAD_KEYS[@]}"; do
+      run_json s3api delete-object --bucket "$SRC_BUCKET" --key "$key" >/dev/null 2>&1 || cleanup_unknown=1
+    done
+    run_json s3api delete-bucket --bucket "$SRC_BUCKET" >/dev/null 2>&1 || cleanup_unknown=1
   fi
 
   if [[ "$ROLE_CREATED" == "1" ]]; then
@@ -116,39 +144,69 @@ cleanup() {
 
   local residual=0
   local checks='[]'
-  if run_json bedrock-agent list-knowledge-bases --max-results 100 | jq -e --arg n "$KB_NAME" '.knowledgeBaseSummaries[]? | select(.name==$n)' >/dev/null; then
+  local kb_list kb_rc
+  if [[ -n "$KB_ID" ]]; then
+    kb_list=$(run_json bedrock-agent get-knowledge-base --knowledge-base-id "$KB_ID" 2>&1); kb_rc=$?
+    if [[ "$kb_rc" == "0" ]] && jq -e '.knowledgeBase.knowledgeBaseId' >/dev/null <<<"$kb_list"; then
+      residual=$((residual + 1))
+      checks=$(jq -c '. + [{"resource":"knowledge-base","state":"residual"}]' <<<"$checks")
+    elif [[ "$kb_rc" == "0" ]] || ! grep -q 'ResourceNotFoundException' <<<"$kb_list"; then
+      residual=$((residual + 1)); cleanup_unknown=1
+      checks=$(jq -c '. + [{"resource":"knowledge-base","state":"unknown"}]' <<<"$checks")
+    else
+      checks=$(jq -c '. + [{"resource":"knowledge-base","state":"absent"}]' <<<"$checks")
+    fi
+  else
+  kb_list=$(run_json bedrock-agent list-knowledge-bases --max-results 100 2>/dev/null); kb_rc=$?
+  if [[ "$kb_rc" != "0" ]] || ! jq -e '(.knowledgeBaseSummaries|type)=="array" and ((.nextToken // "")=="")' >/dev/null <<<"$kb_list"; then
+    residual=$((residual + 1)); cleanup_unknown=1
+    checks=$(jq -c '. + [{"resource":"knowledge-base","state":"unknown"}]' <<<"$checks")
+  elif jq -e --arg n "$KB_NAME" '.knowledgeBaseSummaries[]? | select(.name==$n)' >/dev/null <<<"$kb_list"; then
     residual=$((residual + 1))
     checks=$(jq -c '. + [{"resource":"knowledge-base","state":"residual"}]' <<<"$checks")
   else
     checks=$(jq -c '. + [{"resource":"knowledge-base","state":"absent"}]' <<<"$checks")
   fi
-  if run_json s3vectors get-vector-bucket --vector-bucket-name "$VECTOR_BUCKET" >/dev/null 2>&1; then
+  fi
+  local err
+  err=$(mktemp)
+  if run_json s3vectors get-vector-bucket --vector-bucket-name "$VECTOR_BUCKET" >/dev/null 2>"$err"; then
     residual=$((residual + 1))
     checks=$(jq -c '. + [{"resource":"vector-bucket","state":"residual"}]' <<<"$checks")
-  else
+  elif grep -Eq '\((NotFoundException|ResourceNotFoundException)\)' "$err"; then
     checks=$(jq -c '. + [{"resource":"vector-bucket","state":"absent"}]' <<<"$checks")
+  else
+    residual=$((residual + 1)); cleanup_unknown=1
+    checks=$(jq -c '. + [{"resource":"vector-bucket","state":"unknown"}]' <<<"$checks")
   fi
-  if run_json s3api head-bucket --bucket "$SRC_BUCKET" >/dev/null 2>&1; then
+  if run_json s3api head-bucket --bucket "$SRC_BUCKET" >/dev/null 2>"$err"; then
     residual=$((residual + 1))
     checks=$(jq -c '. + [{"resource":"source-bucket","state":"residual"}]' <<<"$checks")
-  else
+  elif grep -Eq '\((404|NoSuchBucket)\) when calling the HeadBucket operation' "$err"; then
     checks=$(jq -c '. + [{"resource":"source-bucket","state":"absent"}]' <<<"$checks")
+  else
+    residual=$((residual + 1)); cleanup_unknown=1
+    checks=$(jq -c '. + [{"resource":"source-bucket","state":"unknown"}]' <<<"$checks")
   fi
-  if aws iam get-role --role-name "$ROLE_NAME" --no-cli-pager >/dev/null 2>&1; then
+  if aws iam get-role --role-name "$ROLE_NAME" --no-cli-pager >/dev/null 2>"$err"; then
     residual=$((residual + 1))
     checks=$(jq -c '. + [{"resource":"service-role","state":"residual"}]' <<<"$checks")
-  else
+  elif grep -q 'NoSuchEntity' "$err"; then
     checks=$(jq -c '. + [{"resource":"service-role","state":"absent"}]' <<<"$checks")
+  else
+    residual=$((residual + 1)); cleanup_unknown=1
+    checks=$(jq -c '. + [{"resource":"service-role","state":"unknown"}]' <<<"$checks")
   fi
+  rm -f "$err"
 
   jq -n \
     --argjson attempted true \
     --argjson residual_count "$residual" \
     --argjson checks "$checks" \
     '{attempted:$attempted,residual_count:$residual_count,checks:$checks}' \
-    > "$WORKDIR/results/cleanup.json"
+    > "$WORKDIR/results/cleanup.json" || cleanup_unknown=1
 
-  if [[ "$residual" == "0" ]]; then
+  if [[ "$residual" == "0" && "$cleanup_unknown" == "0" ]]; then
     CLEANUP_DONE=1
   fi
   set -e
@@ -159,6 +217,7 @@ on_exit() {
   if [[ "$CLEANUP_DONE" != "1" ]]; then
     cleanup
   fi
+  if [[ "$CLEANUP_DONE" != "1" && "$rc" == "0" ]]; then rc=2; fi
   echo "H1_RUN_EXIT_CODE=${rc}"
   if [[ -f "$WORKDIR/results/final-evidence.json" ]]; then
     jq -c . "$WORKDIR/results/final-evidence.json"
@@ -173,10 +232,7 @@ trap on_exit EXIT
 command -v aws >/dev/null
 command -v jq >/dev/null
 command -v python3 >/dev/null
-[[ -f "$DOCUMENTS_JSON" ]]
-[[ -f "$QUERIES_JSON" ]]
 [[ "$ACCOUNT_ID" =~ ^[0-9]{12}$ ]]
-[[ "$RUN_ID" =~ ^[a-zA-Z0-9-]{1,24}$ ]]
 
 python3 - "$DOCUMENTS_JSON" "$WORKDIR/documents" <<'PY'
 import json
@@ -254,9 +310,21 @@ cat > "$WORKDIR/policy.json" <<JSON
 }
 JSON
 
+err_file="$WORKDIR/results/source-bucket-head.err"
+if run_json s3api head-bucket --bucket "$SRC_BUCKET" >/dev/null 2>"$err_file"; then
+  echo "source bucket already exists or is accessible; refusing to reuse: $SRC_BUCKET" >&2
+  exit 2
+elif ! grep -Eq '\((404|NoSuchBucket)\) when calling the HeadBucket operation' "$err_file"; then
+  echo "source bucket state is unknown; refusing to create: $SRC_BUCKET" >&2
+  exit 2
+fi
 run_json s3api create-bucket --bucket "$SRC_BUCKET" > "$WORKDIR/results/source-bucket-create.json"
 SRC_CREATED=1
-aws s3 cp "$WORKDIR/documents/" "s3://${SRC_BUCKET}/documents/" --recursive --region "$REGION" --no-cli-pager > "$WORKDIR/results/source-upload.txt"
+for file in "$WORKDIR"/documents/*; do
+  key="documents/${file##*/}"
+  UPLOAD_KEYS+=("$key")
+  aws s3 cp "$file" "s3://${SRC_BUCKET}/$key" --region "$REGION" --no-cli-pager >> "$WORKDIR/results/source-upload.txt"
+done
 
 run_json s3vectors create-vector-bucket --vector-bucket-name "$VECTOR_BUCKET" > "$WORKDIR/results/vector-bucket-create.json"
 VECTOR_BUCKET_CREATED=1
@@ -454,7 +522,7 @@ jq -n \
   '{status:$status,region:$region,embedding_model_id:$model_id,generation_model_id:"us.amazon.nova-micro-v1:0",resource_prefix:$resource_prefix,ingestion:$ingestion[0].ingestionJob.statistics,metrics:$metrics[0],retrieval_results:$retrieval[0],retrieval_detail:$detail,generation_detail:$generation[0],generation_metrics:$generation_metrics[0],cleanup:$cleanup[0]}' \
   > "$WORKDIR/results/final-evidence.json"
 
-if [[ "$(jq -r '.cleanup.residual_count' "$WORKDIR/results/final-evidence.json")" != "0" ]]; then
+if [[ "$CLEANUP_DONE" != "1" || "$(jq -r '.cleanup.residual_count' "$WORKDIR/results/final-evidence.json")" != "0" ]]; then
   exit 2
 fi
 
