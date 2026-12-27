@@ -18,6 +18,8 @@ cd aws-aip-c01-hands-on
 - [第4章 H3：Guardrails・合成PII・IAMで情報漏えい経路を塞ぐ](sections/s04/h3/README.md) — 合成値で保護範囲を比べます。us-east-1のAWSアカウントが必要です。ローカルで模擬確認した後、CloudShellで有料のAWS資源を使います。終了時にスクリプトが削除するGuardrailについて、`cleanup.json`とGuardrails一覧の両方で残存がないことを確認してから、ローカルの生成物を片付けてください。
 - [第6章 H4：EvaluationからRegression Gateを作る](sections/s06/h4/README.md) — 固定データで品質、重大ケース、遅延、費用を評価します。Python 3.11以上で実行してください。AWSは不要です。実習直後に今回と同じ出力先だけを片付け、`remaining: []`を確認します。未変更の既知ファイルだけが削除対象です。変更済み・追加ファイルは残るため、内容を確認してください。
 
+H4の手順にある40桁の版番号は、[第42講で使う手順書](https://github.com/toma1110/aws-aip-c01-hands-on/blob/23c8b7242ae9494043c2f8cf6dbd58a1c860019a/sections/s06/h4/README.md) のURLで確認できます。すでにその版を取得した場合は、展開先の `sections/s06/h4` に移動して、Pythonの確認から始めてください。
+
 ## 講座の全10章
 
 | 章 | テーマ |
