@@ -6,7 +6,7 @@ import json
 import os
 import re
 import tempfile
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -147,7 +147,7 @@ def _append_audit(event_type: str, before: dict[str, Any], after: dict[str, Any]
     audit.append(
         {
             "event_type": event_type,
-            "occurred_at": datetime.now(UTC).isoformat(),
+            "occurred_at": datetime.now(timezone.utc).isoformat(),
             "ticket_id": after["ticket_id"],
             "before_status": before["status"],
             "after_status": after["status"],

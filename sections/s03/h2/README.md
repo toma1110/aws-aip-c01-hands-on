@@ -26,34 +26,46 @@ Strands Agentsは、モデルやツールを組み合わせてエージェント
 
 ## 環境
 
-- Python 3.10以上（検証環境: Python 3.13）
+- Python 3.10以上（Windowsでは3.10と3.13で動作を確認）
 - Windows PowerShell、macOS、Linuxのいずれか
 - 約200 MBの空き容量
 
-現行の検証済み組み合わせは`strands-agents==1.51.0`、`mcp==1.29.0`です。MCP Python SDK 2.0.0は利用可能ですが、Strands Agents 1.51.0が`mcp>=1.23,<2`を要求するため、この教材では互換範囲の1.29.0を固定しています。
+この演習ではStrands Agents 1.51.0と、同じ環境で使えるMCP Python SDK 1.29.0を組み合わせます。`requirements.txt`に両方のバージョンを指定しています。
 
 ## 準備
 
-このREADMEがあるディレクトリで実行します。
+教材を新しく展開し、このREADMEと `requirements.txt` があるフォルダでターミナルを開きます。各シナリオは `.h2-state` の `tickets.json` と `audit.json` を初期化します。別の演習や作業で使ったファイルを上書きしないよう、先に次の2つを確認してください。
+
+```bash
+python --version
+python -c "import os; print([p for p in ('.venv', '.h2-state') if os.path.lexists(p)])"
+```
+
+Python 3.10以上で、2つ目の結果が `[]` なら準備を進めます。名前が表示された場合はここで止め、既存のフォルダには手を加えずに、教材を別の新しい場所に展開してください。macOSやLinuxで `python` コマンドがない場合は、仮想環境を作るまでの3つのコマンドで `python3` を使います。
 
 ```bash
 python -m venv .venv
 ```
 
-PowerShell:
+使っているターミナルに合わせて、次の一方だけを実行します。
+
+**Windows PowerShell**
 
 ```powershell
-.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
-$env:PYTHONPATH = (Get-Location).Path
+.\.venv\Scripts\Activate.ps1
 ```
 
-macOS / Linux:
+**macOS・Linux（bash、zsh）**
 
 ```bash
 source .venv/bin/activate
+```
+
+以下は共通です。1行目の出力が今作った `.venv` の中のPythonを指すことを確かめてから、2行目を実行します。以降も同じターミナルとフォルダで進めてください。
+
+```bash
+python -c "import sys; print(sys.executable)"
 python -m pip install -r requirements.txt
-export PYTHONPATH="$PWD"
 ```
 
 ## 1. 承認なしの書き込みを基準として見る
@@ -111,37 +123,30 @@ python -m pytest -q
 
 ## 想定と異なる場合
 
-1. `ModuleNotFoundError`なら、仮想環境が有効で、`PYTHONPATH`がこのディレクトリを指すことを確認します。
+1. `ModuleNotFoundError` なら、このREADMEのあるフォルダにいることと、準備で確認したPythonに依存パッケージをインストールできたことを確認します。
 2. MCPサーバーが開始しない場合は、Pythonと`mcp`のversionを確認します。標準入出力サーバーはシナリオから起動します。
 3. `H2_STATE_DIR is required`なら、`approval_demo.scenario`経由で実行しているか確認します。
 4. 承認後も更新されない場合は、`ticket_id`、`status`、`reason`、`expected_version`、`request_id`の検証条件を確認します。
-5. 処理が残っている場合は、実行中のPythonを終了してからcleanupします。ネットワークサービスやAWSリソースは作成していません。
+5. シナリオが終了しない場合は、この演習を実行したターミナルで Ctrl+C を押し、処理が止まってから後片付けに進みます。
 
-実行時に依存パッケージ由来の警告や、MCPの`Processing request`ログが標準エラーへ表示されることがあります。これは情報表示であり、この演習の合否には使いません。標準出力へ表示されるJSONの上記項目と、コマンドの終了コードで判定してください。
+Windowsでの確認時には、依存パッケージの `IncompleteFieldDefinitionWarning`（`lifespan`）や、MCPの `Processing request` というログが表示されました。これらが出ても、コマンドの終了コードが0で、JSONの状態や中断回数が説明どおりなら次へ進めます。エラーで止まった場合や結果が異なる場合は、先に上の項目を確認してください。
 
-## Cleanupと残存確認
+## 後片付け
+
+この演習を実行したフォルダで、チケットと監査記録を削除します。別の作業フォルダやデータを `--state-dir` に指定しないでください。
 
 ```bash
 python -m approval_demo.scenario cleanup --state-dir .h2-state
 ```
 
-`remaining: []`ならチケットと監査記録のファイルは残っていません。空になった`.h2-state`ディレクトリ自体は残ります。下の削除コマンドで仮想環境と一緒にディレクトリも削除できます。
-
-PowerShell:
-
-```powershell
-Remove-Item -Recurse -Force .venv, .h2-state -ErrorAction SilentlyContinue
-Get-ChildItem -Force .h2-state -ErrorAction SilentlyContinue
-```
-
-macOS / Linux:
+`remaining: []` なら、状態ファイルは残っていません。名前が残っていたら、削除を進めず、そのファイルが何かを確認してください。次の1行目は空のフォルダだけを削除し、2行目は仮想環境の利用を終了します。
 
 ```bash
-rm -rf .venv .h2-state
-test ! -e .h2-state && echo "状態ファイルなし"
+python -c "from pathlib import Path; Path('.h2-state').rmdir()"
+deactivate
 ```
 
-AWSリソース、コンテナ、ログサービス、イメージリポジトリは作成していないため、AWS側のcleanupはありません。
+仮想環境は残ります。不要であれば、今回新しく作った演習フォルダの中にあることを確認してから、ファイル管理画面で `.venv` だけをごみ箱に移します。AWS側で削除するものはありません。
 
 ## 実務へ持ち帰る判断
 
