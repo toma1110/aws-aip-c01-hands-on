@@ -8,6 +8,8 @@
 - 書き込みは実行直前で止まり、承認された場合だけ進む
 - 拒否または時間切れではチケットを変更しない
 
+> **実習での注意**　拒否と時間切れで共通するのは、チケットを更新しないことです。拒否では応答を処理するためにエージェントを再開します。再開しないのは時間切れのときだけです。
+
 Strands Agentsは、モデルやツールを組み合わせてエージェントを作るSDKです。MCPはエージェントとツールをつなぐ共通の方式です。この例では、Strands AgentsのMCPクライアントが、PC上で動く小さなMCPサーバーからチケットの読み取り・更新ツールを利用します。
 
 この演習は生成AIモデルを呼び出しません。`LocalToolModel`はStrands SDKのモデル用インターフェースに合わせた演習用実装で、指定済みのツール名と引数を返すだけです。文章を理解したり推論したりしないため、ここで試すのはモデルの判断力ではなく、Strands AgentsのHumanInTheLoopによる中断・再開と、設定済みの応答後に書き込みが進む流れです。
@@ -84,7 +86,7 @@ python -m approval_demo.scenario baseline --state-dir .h2-state
 python -m approval_demo.scenario read --state-dir .h2-state
 ```
 
-次に書き込みを試します。`approve`シナリオでは、プログラムが承認応答`yes`を渡します。JSONの`before_decision.stop_reason: interrupt`と`before_decision.interrupt_count: 1`で、書き込み前に一度中断したことを確認します。その後の`ticket.status: investigating`と`ticket.version: 2`は、設定済みの承認応答を受けて一度だけ更新されたことを示します。
+次に書き込みを試します。`approve`シナリオでは、プログラムが承認応答`yes`を渡します。JSONの`before_decision.stop_reason: interrupt`と`before_decision.interrupt_count: 1`で、書き込み前に一度中断したことを確認します。承認応答の後に処理が再開し、`after_decision`が出力されます。その後の`ticket.status: investigating`と`ticket.version: 2`は、設定済みの承認応答を受けて一度だけ更新されたことを示します。
 
 ```bash
 python -m approval_demo.scenario approve --state-dir .h2-state
@@ -94,13 +96,13 @@ python -m approval_demo.scenario approve --state-dir .h2-state
 
 ## 3. 拒否と時間切れを確認する
 
-`deny`シナリオでは、プログラムが拒否応答`no`を渡します。`before_decision.stop_reason: interrupt`で判断待ちに入ったことを確認し、`ticket.status: open`と`ticket.version: 1`が保たれていれば、設定済みの拒否応答後に書き込みが起きていません。
+`deny`シナリオでは、まず `before_decision.stop_reason: interrupt` で書き込み前に判断待ちになったことを確認します。その後、プログラムが拒否応答 `no` をエージェントへ渡して処理を再開します。`after_decision` が出力され、`ticket.status: open` と `ticket.version: 1` が保たれていれば、拒否応答を処理した後に書き込みがなかったことを確認できます。
 
 ```bash
 python -m approval_demo.scenario deny --state-dir .h2-state
 ```
 
-時間切れシナリオは承認応答を返さず、処理を再開しません。実時間は待ちません。`decision: timeout-no-resume`と`ticket.status: open`、`ticket.version: 1`を見れば、時間切れとして扱い、初期状態から変わらなかったことを確認できます。
+時間切れシナリオは応答を返さず、エージェントを再開しません。実時間は待ちません。出力に `decision: timeout-no-resume` があり、`after_decision` がなく、`ticket.status: open` と `ticket.version: 1` が保たれていれば、再開も書き込みもなかったことを確認できます。
 
 ```bash
 python -m approval_demo.scenario timeout --state-dir .h2-state
