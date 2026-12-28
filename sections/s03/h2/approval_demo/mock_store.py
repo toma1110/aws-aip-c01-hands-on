@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+DEMO_SUMMARY = "Synthetic checkout latency alert"
 TICKET_PATTERN = re.compile(r"^TKT-[0-9]{4}$")
 ALLOWED_STATUSES = {"investigating", "resolved"}
 
@@ -22,16 +23,14 @@ def _workspace() -> Path:
     configured = os.environ.get("H2_STATE_DIR")
     if not configured:
         raise RuntimeError("H2_STATE_DIR is required")
-    root = Path(configured).resolve()
-    root.mkdir(parents=True, exist_ok=True)
-    return root
+    return Path(configured).resolve()
 
 
 def _path(name: str) -> Path:
     root = _workspace()
-    candidate = (root / name).resolve()
-    if candidate.parent != root:
-        raise RuntimeError("state path escaped the hands-on workspace")
+    candidate = root / name
+    if candidate.is_symlink() or candidate.resolve() != candidate:
+        raise ValidationError("state file must not be a link")
     return candidate
 
 
@@ -48,10 +47,11 @@ def _write_json(path: Path, value: Any) -> None:
 
 
 def reset() -> dict[str, Any]:
+    _workspace().mkdir(parents=True, exist_ok=True)
     initial = {
         "TKT-1001": {
             "ticket_id": "TKT-1001",
-            "summary": "Synthetic checkout latency alert",
+            "summary": DEMO_SUMMARY,
             "status": "open",
             "version": 1,
         }
@@ -62,14 +62,34 @@ def reset() -> dict[str, Any]:
 
 
 def cleanup() -> dict[str, Any]:
-    removed: list[str] = []
-    for name in ("tickets.json", "audit.json"):
-        path = _path(name)
-        if path.exists():
-            path.unlink()
-            removed.append(name)
-    remaining = sorted(p.name for p in _workspace().iterdir())
-    return {"removed": removed, "remaining": remaining}
+    root = _workspace()
+    paths = [_path("tickets.json"), _path("audit.json")]
+    # Check both files before removing either. A typo must not create an empty workspace.
+    if not all(path.is_file() for path in paths):
+        raise ValidationError("tickets.json と audit.json が両方そろっていません。")
+    try:
+        tickets, audit = (json.loads(path.read_text(encoding="utf-8")) for path in paths)
+    except ValueError as exc:
+        raise ValidationError("状態ファイルの JSON を読み取れません。") from exc
+    ticket = tickets.get("TKT-1001") if isinstance(tickets, dict) else None
+    if not (
+        isinstance(ticket, dict)
+        and len(tickets) == 1
+        and ticket.get("ticket_id") == "TKT-1001"
+        and ticket.get("summary") == DEMO_SUMMARY
+        and isinstance(audit, list)
+        and all(
+            isinstance(event, dict)
+            and event.get("ticket_id") == "TKT-1001"
+            and event.get("event_type") in ("baseline-write", "approved-write")
+            for event in audit
+        )
+    ):
+        raise ValidationError("この演習のチケットと監査記録を確認できません。")
+    for path in paths:
+        path.unlink()
+    remaining = sorted(p.name for p in root.iterdir())
+    return {"removed": [path.name for path in paths], "remaining": remaining}
 
 
 def _load(name: str, default: Any) -> Any:

@@ -14,7 +14,7 @@ from strands.tools.mcp import MCPClient
 from strands.vended_interventions.hitl import HumanInTheLoop
 
 from approval_demo.local_model import LocalToolModel
-from approval_demo.mock_store import cleanup, read_ticket, reset
+from approval_demo.mock_store import ValidationError, cleanup, read_ticket, reset
 
 
 def _client() -> MCPClient:
@@ -123,7 +123,10 @@ def main() -> int:
     elif args.scenario == "read":
         result = run_read_only()
     elif args.scenario == "cleanup":
-        result = cleanup()
+        try:
+            result = cleanup()
+        except (ValidationError, OSError) as exc:
+            parser.error(f"{exc} 実習時の保存先と残ったファイルを確認してください。")
     else:
         result = run_improved(args.scenario)
     print(json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True))

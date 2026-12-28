@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import os
-
 import pytest
 
 from approval_demo.mock_store import ValidationError, cleanup, read_ticket, reset, safe_update
@@ -9,11 +7,10 @@ from approval_demo.scenario import run_baseline, run_improved, run_read_only
 
 
 @pytest.fixture(autouse=True)
-def state_dir(tmp_path):
-    os.environ["H2_STATE_DIR"] = str(tmp_path)
+def state_dir(tmp_path, monkeypatch):
+    monkeypatch.setenv("H2_STATE_DIR", str(tmp_path))
     reset()
-    yield tmp_path
-    cleanup()
+    return tmp_path
 
 
 def test_baseline_reproduces_unvalidated_side_effect():
@@ -104,7 +101,36 @@ def test_request_id_cannot_be_reused_for_different_input(state_dir, change):
     assert (state_dir / "audit.json").read_bytes() == audit
 
 
-def test_cleanup_leaves_no_generated_state(state_dir):
-    result = cleanup()
-    assert result["remaining"] == []
+def test_cleanup_only_removes_the_two_demo_files(state_dir, monkeypatch):
+    wrong = state_dir / "wrong"
+    with monkeypatch.context() as env:
+        env.setenv("H2_STATE_DIR", str(wrong))
+        with pytest.raises(ValidationError):
+            cleanup()
+        assert not wrong.exists()
+
+    tickets = state_dir / "tickets.json"
+    audit = state_dir / "audit.json"
+    original = tickets.read_bytes()
+    audit.unlink()
+    with pytest.raises(ValidationError):
+        cleanup()
+    assert tickets.read_bytes() == original
+
+    audit.write_text("[]", encoding="utf-8")
+    tickets.write_text("{}", encoding="utf-8")
+    with pytest.raises(ValidationError):
+        cleanup()
+    assert tickets.read_bytes() == b"{}" and audit.read_bytes() == b"[]"
+
+    reset()
+    memo = state_dir / "memo.txt"
+    memo.write_text("keep", encoding="utf-8")
+    assert cleanup() == {"removed": ["tickets.json", "audit.json"], "remaining": ["memo.txt"]}
+    assert memo.read_bytes() == b"keep"
+    memo.unlink()
+    reset()
+    assert cleanup() == {"removed": ["tickets.json", "audit.json"], "remaining": []}
     assert list(state_dir.iterdir()) == []
+    with pytest.raises(ValidationError):
+        cleanup()
