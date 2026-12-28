@@ -1,51 +1,35 @@
-# 低品質RAGを測定して改善する
+# 低品質なRAGを測定して改善する
 
-RAGの回答が期待どおりでないとき、検索と生成を分けて測ります。この演習では同じ4問を使い、filterなしと`document_type=runbook` filterありを比較します。実測では検索順位が改善しても、生成回答に根拠外の「重要」「原因を特定する上で重要」という表現が残りました。検索順位、生成回答、citation、token数、latencyを一続きで保存し、検索が良好でもprompt/生成側に低品質の原因が残ることを確かめます。
-
-## 到達点
-
-- `sample/documents.json`から4つの本文fileと4つのmetadata fileを作れる
-- Amazon Bedrock Knowledge BasesとS3 Vectorsでfilterなし/ありを比較できる
-- 検索結果をAmazon Nova Microへ渡し、回答とcitationを確認できる
-- Recall@2、MRR、answer correctness、faithfulness、token数、latencyで採否を決められる
-- 失敗箇所を切り分け、作成したAWS resourceを残さず削除できる
+RAGの回答が期待どおりでないとき、同じ4問で検索と回答生成を分けて測ります。絞り込みなしと、手順書だけに絞った場合（`document_type=runbook`）を比べ、正解文書の順位、回答に必要な語、引用元が回答の主張を支えるかを確認します。実行ごとに出力、トークン数、処理時間は変わります。手元の結果が比較例と異なっても異常とは限りません。
 
 ## 前提
 
-- AWS Consoleへサインインできること
-- Regionとして`us-east-1`を使用できること
-- CloudShellでAWS CLI、Python 3、`jq`を実行できること
-- Amazon Titan Text Embeddings V2と、us-east-1でのNova Micro米国内推論profile利用を確認できること
-- S3、S3 Vectors、Bedrock Knowledge Bases、および実行時に作る専用IAM role/policyを作成・参照・削除できる権限があること
+- AWSマネジメントコンソールにサインインし、米国東部（バージニア北部）リージョン `us-east-1` を使用できること
+- CloudShellでAWS CLI、Python 3、`jq` を実行できること
+- Amazon Titan Text Embeddings V2と、Amazon Nova Microの米国内推論プロファイルが利用できること
+- Amazon S3、S3 Vectors、Amazon Bedrock Knowledge Basesのリソース、および実習専用のIAMロールとポリシーを作成、参照、削除できる権限があること
 
-長期credentialやaccess keyは作成しません。合成データだけを使用し、実際の利用者情報や業務データはuploadしないでください。
+長期認証情報やアクセスキーは作成しません。配布された合成データだけを使い、実際の利用者情報や業務データはアップロードしないでください。
 
-## 料金の目安
+## 参考価格
 
-AWS Price List APIで2026-08-12に確認した価格（安全修正前の実測時点）です。Price Listのeffective dateはすべて2026-08-01です。
+AWS Price List APIで2026年8月12日に確認した参考価格です。価格の適用日は2026年8月1日です。
 
-- Titan Text Embeddings V2 on-demand input: USD 0.00002 / 1K tokens
-- Nova Micro on-demand input: USD 0.000035 / 1K tokens
-- Nova Micro on-demand output: USD 0.00014 / 1K tokens
-- S3 Vectors Tier 1 / Tier 2: USD 0.055 / 1,000 requests
-- S3 Vectors QueryVectors: USD 0.0000025 / request
+| 項目 | 当時の単価（米ドル） |
+| --- | --- |
+| Titan Text Embeddings V2のオンデマンド入力 | 1,000トークンあたり0.00002 |
+| Nova Microのオンデマンド入力 | 1,000トークンあたり0.000035 |
+| Nova Microのオンデマンド出力 | 1,000トークンあたり0.00014 |
+| S3 Vectors Tier 1 / Tier 2 | 1,000リクエストあたり0.055 |
+| S3 Vectors QueryVectors | 1リクエストあたり0.0000025 |
 
-通常のS3 request/storageも別途発生します。このsample 4文書、8検索、8生成の実行は通常USD 0.01未満ですが、再実行前に現在の価格を確認してください。
-
-## 実行するfile
-
-この公開directoryで実行に使うfileは次の3つです。
-
-- [`sample/documents.json`](sample/documents.json): 4つの合成runbook/FAQ
-- [`sample/queries.json`](sample/queries.json): 4問、正解document ID、回答に必要な語
-- [`scripts/run_h1_cloudshell.sh`](scripts/run_h1_cloudshell.sh): 作成、ingestion、検索、生成、評価、cleanupを行うscript
-
+このサンプルの4文書、8回の検索、8回の回答生成の目安は、当時の料金で0.01米ドル未満です。通常のS3リクエストと保存料金も別途発生します。実行前に現在の価格を確認してください。
 
 ## CloudShellで実行する
 
-### 1. Regionと呼び出し元を確認する
+### 1. リージョンと呼び出し元を確認する
 
-AWS Console右上で`米国東部（バージニア北部）`を選び、CloudShellを開きます。terminalで次を実行します。
+AWSマネジメントコンソール右上で「米国東部（バージニア北部）」を選び、CloudShellを開きます。端末で次のコマンドを実行します。
 
 ```bash
 aws sts get-caller-identity --query '{Account:Account,Arn:Arn}' --output json --no-cli-pager
@@ -62,130 +46,146 @@ aws bedrock get-foundation-model \
 aws bedrock get-inference-profile --inference-profile-identifier us.amazon.nova-micro-v1:0 --region us-east-1 --query status --output text --no-cli-pager
 ```
 
-アカウントとロールが実習用で、両モデルと推論プロファイルの状態が `ACTIVE` であることを確認します。埋め込み用の Titan Text Embeddings V2 は直接呼び出します。回答生成用の Nova Micro は米国内の推論プロファイルを使うため、米国内の別リージョンで処理される場合があります。配布された合成データだけを使ってください。
+アカウントとロールが実習用で、両モデルと推論プロファイルの状態が `ACTIVE` であることを確認します。埋め込み用のTitan Text Embeddings V2は直接呼び出します。回答生成用のNova Microは米国内の推論プロファイルを使うため、米国内の別リージョンで処理される場合があります。
 
 ### 2. 3つのファイルをCloudShellのホームに保存する
 
-上のリンクから各ファイルを開き、GitHub の「Download raw file」で保存します。スクリプトの改行は LF のままにします。CloudShell の「アクション」→「ファイルのアップロード」で3つを個別にアップロードし、次のコマンドですべてホーム直下にあることを確認します。
+| ファイル | 内容 |
+| --- | --- |
+| [`sample/documents.json`](sample/documents.json) | 手順書とFAQを合わせて4件の合成文書 |
+| [`sample/queries.json`](sample/queries.json) | 4問、正解文書ID、回答に必要な語 |
+| [`scripts/run_h1_cloudshell.sh`](scripts/run_h1_cloudshell.sh) | リソースの作成、取り込み、検索、回答生成、評価、後片付けを行うスクリプト |
+
+上のリンクから各ファイルを開き、GitHubの「Download raw file」で保存します。CloudShellの「アクション」→「ファイルのアップロード」で、3ファイルを1つずつアップロードします。
+
+WindowsでGitから取得したスクリプトを使う場合は、改行コードをLFにします。`$'\r': command not found`、`bad interpreter`、または `invalid option name` がCloudShellで出た場合は、上の表の `scripts/run_h1_cloudshell.sh` を開き、GitHubの「Download raw file」で取り直してCloudShellへ再アップロードしてください。次のコマンドでホーム直下にあることを確認します。
 
 ```bash
 ls -l ~/run_h1_cloudshell.sh ~/documents.json ~/queries.json
 ```
 
-### 3. 一度の実行で変更前後を比べる
+### 3. 実習を実行する
 
-> **再実行の前に**　同じ実行IDは使いません。作業フォルダが既にあるとスクリプトは停止します。前の実行の結果が `unknown` だった場合や、途中で止まった場合は、先に「cleanupと残存確認」の手順で状態を確かめてください。
+**再実行の前に**　同じ実行IDは再利用しません。作業フォルダが既にあるとスクリプトは停止します。前回の後片付け結果が `unknown`（不明）だった場合や、途中で止まった場合は、先に「後片付けを確認する」の手順で状態を確かめてください。
 
-次のコマンドを1回実行します。実行IDは省略するとUTC時刻から自動で決まります。指定する場合は第3引数に小文字の英数字とハイフンで1～24文字の未使用のIDを渡します。
+次のコマンドを1回実行します。実行IDは省略するとUTC時刻から自動で決まります。指定する場合は第3引数に、小文字の英数字とハイフンで1～24文字の未使用IDを渡します。
 
 ```bash
 bash ~/run_h1_cloudshell.sh ~/documents.json ~/queries.json
 ```
 
-開始時に表示される `H1_RUN_ID` を控えます。作業フォルダは `~/aip-c01-h1-<実行ID>` です。S3バケット名にはランダムな文字列が含まれるため、作業フォルダ内の `policy.json` のS3 ARNで正確な名前を確認します。途中で止まると結果ファイルが作られないことがあります。スクリプトの終了後に後片付けの結果を確認し、回答の忠実性は引用元と照合して別のメモに記録します。
+開始時に表示される **`H1_RUN_ID` を控えます**。作業フォルダは `~/aip-c01-h1-<実行ID>` です。
 
-## scriptが行うAPI処理
+### 処理の流れ
 
-1. `documents.json`を4つの`<id>.txt`へ変換する
-2. 各本文に対応する`<id>.txt.metadata.json`を作り、`document_id`と`document_type`を入れる
-3. source S3 bucketへ本文4件とmetadata 4件をuploadする
-4. 1024次元、float32、cosineのS3 vector bucket/indexを作る
-5. Titan Text Embeddings V2、source S3、S3 Vectorsだけを許可するservice roleを作る
-6. Knowledge BaseとS3 data sourceを作り、ingestionが`COMPLETE`になるまで待つ
-7. 同じ4問をfilterなしで`Retrieve`し、上位2件、score、latencyを保存する
-8. `document_type=runbook`の`equals` filterを付け、同じ4問を再度`Retrieve`する
-9. 各検索結果の本文をNova Microの`Converse`へ渡し、回答末尾に`[document-id]`形式のcitationを出す
-10. Converse responseの`usage.inputTokens`、`usage.outputTokens`、`usage.totalTokens`と実測latencyを保存する
-11. sample固有のfaithfulness proxyを計算し、manual review欄を`MANUAL_REVIEW_REQUIRED`として保存する
-12. metricを計算し、最後に依存順で全resourceを削除する
+- 4文書の本文とメタデータを用意し、S3へアップロードします。
+- S3 Vectorsに取り込み、意味検索を使います。絞り込みなしと `document_type=runbook` の条件で `Retrieve` を実行します。
+- 検索結果をNova Microの `Converse` へ渡して回答を生成し、検索と回答の結果を保存します。
+- 実行で作成したAWSリソースを後片付けし、残存状態を記録します。
 
-S3 Vectorsはsemantic searchを使用します。この演習はhybrid searchを扱いません。
+## 後片付けを確認する
 
-## 保存される結果
-
-CloudShellの`~/aip-c01-h1-<run-id>/results/`に次が保存されます。
-
-- `retrieval-results.json`: phase/queryごとのretrieved document ID
-- `retrieval.ndjson`: rank、score、retrieval latency
-- `generation-details.json`: 回答、citation、retrieved本文、token usage、generation latency、proxy、manual faithfulnessとrationale
-- `metrics.json`: Recall@2、MRR、retrieval latency
-- `generation-metrics.json`: correctness、faithfulness proxy、manual review status、token合計、generation latency
-- `ingestion.json`: ingestion件数
-- `cleanup.json`: resourceの最終状態
-- `final-evidence.json`: 上記をまとめた実行結果
-
-CloudShellの`アクション`→`ファイルのダウンロード`から必要なfileを取得できます。CloudShell内の`final-evidence.json`は再検査用のraw結果で、run固有のresource prefixを含みます。またmanual faithfulnessは`null`、rationaleは`MANUAL_REVIEW_REQUIRED`です。raw結果は変更せず、下記のmanual review結果を別のメモへ記録してください。結果を共有する場合は、account ID、resource名、絶対path、credentialを含めず、回答・citation・token・latency・cleanup結果も書き換えないでください。
-
-## metricと採否
-
-- Recall@2: 正解documentが上位2件に含まれる割合
-- MRR: 正解documentが1位なら1、2位なら0.5として平均した値
-- answer correctness: `queries.json`の`required_terms`が回答にすべて含まれる割合
-- faithfulness proxy: citationがretrieved context内にある、`required_terms`がcited本文にある、`unsupported_claims`に登録した既知表現が回答だけに現れない、というsample固有の自動検査
-- faithfulness: 回答中のすべての実質的な主張がcited document本文で支持されるかを人が読み、true/falseと短いrationaleを記録した割合
-- token数: Converse APIが返す`usage`を合計した実値
-- latency: CLI呼び出しの直前からresponse保存直後までの経過時間
-
-filterを採用する条件は次の両方です。
-
-1. improved Recall@2がbaseline Recall@2以上
-2. improved MRRがbaseline MRRより厳密に大きい
-
-2026-08-12の安全修正前の実測では、Recall@2は1.00→1.00、MRRは0.75→1.00、平均retrieval latencyは1,205.00ms→1,174.75msとなり、filterを採用しました。latencyは環境や時刻で変わるため、採否条件ではなく副作用として併記します。
-
-生成側はbaseline/filter後ともanswer correctness 1.00、manual faithfulness 0.75、sample固有proxy 0.75でした。平均generation latencyは1,438.50ms→1,314.75ms、total tokensは882→915です。q4は必要な`DNS`、`target health`、`timeout`を含むためcorrectnessは合格しましたが、baselineの「重要なステップ」とfilter後の「原因を特定する上で重要」はcited runbookにありません。そのためmanual reviewで両方のfaithfulnessを失敗としました。
-
-この結果から、検索metricが悪い場合はfilter、metadata、chunking、embeddingを先に調べます。今回のq4のように検索metricが良くcitation先も正しいのに根拠外表現がある場合は、Knowledge Baseを作り直す前にprompt、渡したcontext、generation model、出力制約を調べます。検索改善だけで回答改善を断定しません。
-
-## faithfulness proxyとmanual review
-
-`sample/queries.json`の`unsupported_claims`には、今回すでに確認した根拠外表現だけを登録します。たとえばq4には`重要`と`原因を特定`があります。別の表現で同じ主張が生成された場合や、未登録の因果・推奨・程度表現はproxyを通過する可能性があります。したがってproxyを「全実質主張が支持された」という判定には使いません。
-
-再実行後は各generation rowについて次を行います。
-
-1. 回答を一文または一つの実質主張ずつに分ける
-2. 各主張を`citation_ids`が指す`retrieved.text`と照合する
-3. 全主張が明示的に支持されれば`faithfulness: true`、一つでも根拠外なら`false`にする
-4. 根拠外または支持された範囲を`faithfulness_rationale`へ一文で記録する
-5. `baseline`と`improved`を分け、`faithfulness: true`の件数をそれぞれ4で割ってfaithfulnessを計算する
-6. `phase`、`query_id`、faithfulness、rationaleを別のメモへ記録し、raw結果と対応付ける
-7. 新しく繰り返し検出したい表現があれば、次回実行前に`sample/queries.json`の`unsupported_claims`へ追加し、proxyを補助検査として使う
-
-未知の根拠外主張はproxyがtrueでもmanual faithfulnessをfalseにできます。proxyとmanual値の相違はエラーではなく、proxyの限界を示す記録です。
-
-## 失敗したときの確認順
-
-### ingestionが失敗する
+次のコマンドをCloudShellで実行し、「実行IDを入力してください」と表示されたら、開始時に控えた `H1_RUN_ID` の `=` より右の値だけを入力します。
 
 ```bash
-aws bedrock-agent get-ingestion-job \
-  --knowledge-base-id <KB_ID> \
-  --data-source-id <DS_ID> \
-  --ingestion-job-id <JOB_ID> \
-  --region us-east-1 --no-cli-pager
+read -r -p '実行IDを入力してください ' run_id
+results="$HOME/aip-c01-h1-$run_id/results"
+cat "$results/cleanup.json"
 ```
 
-service roleのTitan InvokeModel、source bucket read、S3 Vectors操作権限、1024次元、metadata JSON、data source prefixを確認します。
+`cleanup.json` の `residual_count` が `0` で、`checks` の `knowledge-base`、`vector-bucket`、`source-bucket`、`service-role` の4項目の `state` がすべて `absent` なら、記録上は後片付けが完了しています。スクリプトの実行が正常に終わった場合は、CloudShellの端末にも `H1_RUN_EXIT_CODE=0` と表示されます。この表示を確認してください。
 
-### filter結果が0件になる
+結果ファイルがない、`unknown` か `residual` が含まれる、`residual_count` が0より大きい、権限や通信のエラーがある場合は、完了と判断しません。再実行は止めます。作業フォルダの `policy.json` や `results/role-create.json` を実行IDと照合し、自分が今回作成したものだと確かめられる対象の状態を確認します。S3バケット名にはランダムな文字列が含まれるため、`policy.json` のS3 ARNで正確な名前を確認します。所有者や作成時期が分からないリソースは削除せず、管理者に相談してください。残存が解消し、各対象が不在と確認できてから新しい実行IDで再実行します。
 
-`<id>.txt.metadata.json`が本文と同じS3 prefixにあり、`document_type`の値が`runbook`であることを確認します。ingestionをやり直す前にmetadataのkey/valueとJSON構造を確認してください。
+## 実行結果の読み方
 
-### 生成が失敗する
+実行結果は、CloudShellの `~/aip-c01-h1-<H1_RUN_ID>/results/` にあります。必要な結果ファイルはCloudShellの「アクション」→「ファイルのダウンロード」から取得できます。`final-evidence.json` は実行ごとのリソース名の一部を含みます。共有する際はアカウントID、リソース名、絶対パス、認証情報を含めないでください。
 
-Nova Microと`us.amazon.nova-micro-v1:0`の米国内推論profileが利用可能か、Converse利用権限があるか、retrieval responseに本文が含まれるかを確認します。検索結果が正常ならKnowledge Baseを作り直さず、generation callだけを切り分けます。
+### 検索条件を採用するか
 
-## cleanupと残存確認
+`retrieval-results.json` で各質問の `retrieved_ids` と `sample/queries.json` の `relevant_ids` を照合し、正解文書の順位を確かめます。`metrics.json` の `baseline`（絞り込みなし）と `improved`（手順書に絞り込み）で、絞り込み前後の `recall_at_2` と `mrr` を比べます。
 
-scriptは作成したdata source、Knowledge Base、vector index/bucket、今回投入したsource object、source bucket、inline policy、service roleを順に削除します。S3 objectは今回の実行で投入対象として登録したkeyだけが削除対象です。
+- `recall_at_2` は正解文書が上位2件に入った質問の割合です。
+- `mrr` は正解が1位なら1、2位なら0.5、圏外なら0として、4問の値を平均します。順位を記録する欄には、正解が上位2件にない場合「圏外」と書きます。
 
-終了時に`H1_RUN_EXIT_CODE`と`cleanup.residual_count`を確認します。作業フォルダ内の`results/cleanup.json`と`results/final-evidence.json`にも状態が記録されます。exit codeが0で、residual_countが0、各確認が`absent`であることを確認してください。`unknown`、権限エラー、通信失敗は残存なしを意味しません。確認できない場合は追加削除や再実行をせず、権限・接続を直して状態を再確認します。
+採用条件は、絞り込み後の `recall_at_2` が前と同じか高く、`mrr` が前より高いことです。`metrics.json` 直下の `decision` には `adopt`（採用）または `hold`（保留）が記録されます。
 
-残存がある場合は、スクリプトが出力した実行IDと、作業フォルダの`policy.json`に記録されたS3 ARNを照合し、今回自分が作成したリソースだと確認できるものだけを扱います。Knowledge BaseやS3 Vectorsはコンソールで名前・ID、S3はARN中のbucket名、IAMロールは`results/role-create.json`等の作成記録と実行IDの対応を確認します。所有や今回の作成が確認できないリソースは削除せず、管理者へ相談してください。残存が解消し、各対象が不在と確認できてから新しい実行IDで再実行します。共通ログなど演習で作成していないresourceは削除しません。
+### 引用した文書で回答を裏付けられるか
+
+`generation-details.json` の各回答について、`answer` に `required_terms` の語が含まれるか確認します。続いて `citation_ids` にある文書IDが `retrieved` 内の `document_id` と一致することを確かめ、その文書の `text` を読んで回答中の実質的な主張を一つずつ照合します。必要語が揃っていても、引用本文にない評価や因果関係が加わっていれば、根拠に沿った回答とは判定しません。
+
+`faithfulness_proxy` は、引用先と必要語、`unsupported_claims` に登録された表現を確認する補助判定です。未登録の言い換えや根拠外の主張を見逃すことがあります。`faithfulness` は `null`、`faithfulness_rationale` は `MANUAL_REVIEW_REQUIRED` のままです。元の結果ファイルは変更せず、判定と理由を別のメモに残します。4問それぞれについて、絞り込み前後の合計8回答を確認してください。
+
+| phase | query_id | 正解順位 | 必要語は揃ったか | 引用本文が回答の全主張を支えるか・理由 |
+| --- | --- | ---: | --- | --- |
+| baseline | q1 |  |  |  |
+| baseline | q2 |  |  |  |
+| baseline | q3 |  |  |  |
+| baseline | q4 |  |  |  |
+| improved | q1 |  |  |  |
+| improved | q2 |  |  |  |
+| improved | q3 |  |  |  |
+| improved | q4 |  |  |  |
+
+合計トークン数と生成時間は `generation-metrics.json`、検索時間は `metrics.json` で確認します。各条件で引用元が全主張を裏付けた件数を4で割ると回答の忠実性を比較できます。
+
+## 2回の実測例
+
+矢印の左が絞り込みなし、右が手順書に絞った結果です。
+
+| 項目 | 2026-08-12 | 2026-12-27 |
+| --- | --- | --- |
+| 正解順位（絞り込み前→後、q1〜q4） | 2, 2, 1, 1 → 1, 1, 1, 1 | 2, 2, 1, 1 → 1, 1, 1, 1 |
+| Recall@2 / MRR | 1.00→1.00 / 0.75→1.00 | 1.00→1.00 / 0.75→1.00 |
+| 必要語 | 4/4→4/4 | 4/4→4/4 |
+| 引用元が全主張を支える回答 | 3/4→3/4 | 4/4→3/4 |
+| 入力トークン / 出力トークン / 合計 | 637→675 / 245→240 / 882→915 | 637→675 / 329→211 / 966→886 |
+| 平均検索時間 | 1,205.00→1,174.75ms | 1,005→990.25ms |
+| 平均生成時間 | 1,438.50→1,314.75ms | 1,177→1,054ms |
+
+8月はq4に根拠外の強調があり、全主張が引用元に支えられた回答は両条件で3/4でした。12月の実測では、絞り込み後に4問の正解文書がすべて1位になり、MRRが上がりました。一方、q4の回答は必要な手順を含んでいましたが、「target healthの確認は接続障害の切り分けにおいて重要なステップです」という説明は引用先の手順書にありません。そのため、引用元が回答の全主張を支える割合は、絞り込み前の4/4から後の3/4になりました。
+
+12月は入力トークンが637から675へ増えましたが、出力トークンは329から211へ減ったため、合計は966から886に減りました。入力と出力は別々に増減し、回答の長さや内容でも変わります。今回の4問はどれも正解が手順書です。別の文書や質問でも同じ順位や品質、トークン数になるとは限りません。
+
+引用先が正しく検索指標も良いのに根拠外の主張があれば、次は回答生成に渡した本文や指示、回答の制約を見直します。検索指標が悪ければ、絞り込み条件やメタデータ、埋め込み設定を先に確認します。
+
+## うまくいかないとき
+
+### 取り込みが失敗する
+
+取り込みに失敗したら、まず今回の `results/ingestion-failed.json` があれば確認します。削除処理ですでにリソースがなくなっている場合は、AWSへ問い合わせず、実行フォルダ内の記録を使って原因を調べます。対象がまだ存在すると確認できた場合に限り、次の3ファイルからIDを読み取って状態を調べます。
+
+```bash
+read -r -p '実行IDを入力してください ' run_id
+results="$HOME/aip-c01-h1-$run_id/results"
+
+if kb_id=$(jq -er '.knowledgeBase.knowledgeBaseId' "$results/kb-create.json") &&
+   ds_id=$(jq -er '.dataSource.dataSourceId' "$results/ds-create.json") &&
+   job_id=$(jq -er '.ingestionJob.ingestionJobId' "$results/ingestion-start.json"); then
+  aws bedrock-agent get-ingestion-job \
+    --knowledge-base-id "$kb_id" \
+    --data-source-id "$ds_id" \
+    --ingestion-job-id "$job_id" \
+    --region us-east-1 --no-cli-pager
+else
+  printf '取り込みIDを取得できません。AWSへ問い合わせず、ローカルの実行記録を確認してください。\n' >&2
+fi
+```
+
+サービスロールのTitan呼び出し権限、元のバケットの読み取り、S3 Vectors操作権限、1024次元、メタデータとデータソースの保存先を確認します。
+
+### 検索結果が0件になる
+
+絞り込み後に検索結果が0件なら、今回の文書と同じ場所に `<id>.txt.metadata.json` があるか、`document_type` が `runbook` になっているかを確認します。
+
+### 回答生成が失敗する
+
+検索は成功して回答生成だけ失敗した場合は、検索結果の本文、Nova Microの米国内推論プロファイルの利用可否、`bedrock:InvokeModel` 権限を確認します。
+
 ## 公式情報
 
-- https://docs.aws.amazon.com/AmazonS3/latest/userguide/s3-vectors-bedrock-kb.html
-- https://docs.aws.amazon.com/bedrock/latest/userguide/kb-permissions.html
-- https://docs.aws.amazon.com/bedrock/latest/userguide/kb-test-config.html
-- https://docs.aws.amazon.com/bedrock/latest/userguide/model-parameters-titan-embed-text.html
-- https://docs.aws.amazon.com/bedrock/latest/userguide/conversation-inference-call.html
+- [S3 VectorsとBedrock Knowledge Bases](https://docs.aws.amazon.com/AmazonS3/latest/userguide/s3-vectors-bedrock-kb.html)
+- [Knowledge Basesのアクセス許可](https://docs.aws.amazon.com/bedrock/latest/userguide/kb-permissions.html)
+- [検索の設定とメタデータによる絞り込み](https://docs.aws.amazon.com/bedrock/latest/userguide/kb-test-config.html)
+- [Titan Text Embeddingsのパラメータ](https://docs.aws.amazon.com/bedrock/latest/userguide/model-parameters-titan-embed-text.html)
+- [Converseによる推論](https://docs.aws.amazon.com/bedrock/latest/userguide/conversation-inference-call.html)
