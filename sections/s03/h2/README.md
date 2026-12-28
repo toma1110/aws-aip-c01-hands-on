@@ -22,7 +22,7 @@ Strands Agentsは、モデルやツールを組み合わせてエージェント
 - Amazon Bedrock AgentCoreも使いません。ローカルだけで承認境界を学べるためです。
 - AWS料金は発生しません。必要なのはPythonパッケージを取得する通信だけです。
 - 書き込み先は指定した一時ディレクトリ内の合成チケットだけです。本番データ、認証情報、個人情報を入力しないでください。
-- 最小権限として、MCPクライアントへ公開するツールを`get_ticket`と`update_ticket_status`に限定し、読み取りだけを承認不要の許可リストへ入れます。
+- MCPサーバーは読み取り用の`get_ticket`と、承認なしで曖昧な値を書き込む`baseline_update_ticket`、検証つきの`update_ticket_status`を提供します。baseline以外のシナリオでは、MCPクライアント側が利用するツールを読み取りと検証つき書き込みに絞り、`get_ticket`だけを承認不要に設定します。
 
 本番用の承認画面、承認待ち状態の永続化、複数利用者の認証・認可、プロンプトインジェクション対策、大規模言語モデルのツール選択精度は対象外です。本番設計では、この演習の入力検証と承認だけで十分とは考えず、これらを別途設計・評価してください。
 
@@ -30,45 +30,74 @@ Strands Agentsは、モデルやツールを組み合わせてエージェント
 
 - Python 3.10以上（Windowsでは3.10と3.13で動作を確認）
 - Windows PowerShell、macOS、Linuxのいずれか
-- 約200 MBの空き容量
+- 仮想環境とダウンロードしたパッケージの保存に、空き容量は約300 MBを目安にしてください。
 
 この演習ではStrands Agents 1.51.0と、同じ環境で使えるMCP Python SDK 1.29.0を組み合わせます。`requirements.txt`に両方のバージョンを指定しています。
 
 ## 準備
 
-教材を新しく展開し、このREADMEと `requirements.txt` があるフォルダでターミナルを開きます。各シナリオは `.h2-state` の `tickets.json` と `audit.json` を初期化します。別の演習や作業で使ったファイルを上書きしないよう、先に次の2つを確認してください。
+講義の資料リンクから [H2の配布リポジトリ](https://github.com/toma1110/aws-aip-c01-hands-on) を開き、「Code」からZIPをダウンロードします。ZIPを展開し、展開先の `sections/s03/h2` フォルダへ移動します。READMEと `requirements.txt` があることを確認してからターミナルを開きます。
 
-```bash
-python --version
-python -c "import os; print([p for p in ('.venv', '.h2-state') if os.path.lexists(p)])"
-```
-
-Python 3.10以上で、2つ目の結果が `[]` なら準備を進めます。名前が表示された場合はここで止め、既存のフォルダには手を加えずに、教材を別の新しい場所に展開してください。macOSやLinuxで `python` コマンドがない場合は、仮想環境を作るまでの3つのコマンドで `python3` を使います。
-
-```bash
-python -m venv .venv
-```
-
-使っているターミナルに合わせて、次の一方だけを実行します。
+各シナリオは `.h2-state` 内の合成チケットと監査記録を初期化します。新しく展開したフォルダで次を確認します。既存の環境やデータを使い回さないでください。自分のOSに合うコマンドだけを、1行ずつ実行してください。エラーが出たら次へ進まず、その内容を確認します。
 
 **Windows PowerShell**
 
 ```powershell
+python --version
+python -c "import os; print([p for p in ('.venv', '.h2-state') if os.path.lexists(p)])"
+```
+
+**macOS・Linux**
+
+```bash
+python3 --version
+python3 -c "import os; print([p for p in ('.venv', '.h2-state') if os.path.lexists(p)])"
+```
+
+Pythonは3.10以上、2つ目の結果は `[]` であることを確認します。名前が表示された場合はそこで止め、何も削除せず、ZIPを別の新しい場所に展開して同じ確認から始めます。
+
+**Windows PowerShell**
+
+```powershell
+python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 ```
 
 **macOS・Linux（bash、zsh）**
 
 ```bash
+python3 -m venv .venv
 source .venv/bin/activate
 ```
 
-以下は共通です。1行目の出力が今作った `.venv` の中のPythonを指すことを確かめてから、2行目を実行します。以降も同じターミナルとフォルダで進めてください。
+Ubuntuで `ensurepip is not available` と表示されることがあります。使っているPythonに対応するvenvパッケージ（例 `python3.12-venv`）が必要な場合があります。エラーが出たら表示内容を確認してください。途中まで作られた `.venv` は既存の作業と同じように保護し、その中で作成を繰り返さず、ZIPを別の新しい場所に展開してやり直します。そこで仮想環境を利用できるPython 3.10以上を使います。
+
+有効化した後、まずPythonが新しいH2フォルダ内の仮想環境から起動していることを確認します。
 
 ```bash
 python -c "import sys; print(sys.executable)"
-python -m pip install -r requirements.txt
 ```
+
+パスに `.venv` が含まれていることを確認してから、同じターミナルで依存パッケージをインストールします。
+
+```bash
+python -m pip install -r requirements.txt
+python -m pip check
+```
+
+依存関係の確認は、`No broken requirements found.` と表示されれば完了です。同じターミナルとフォルダのまま各シナリオ、テスト、後片付けを実行してください。
+
+## 5つの出力を比べる
+
+この演習は、承認なし、読み取り、承認、拒否、時間切れの順で確かめます。シナリオごとにチケットは初期状態へ戻ります。
+
+| シナリオ | 出力で確かめること |
+| --- | --- |
+| `baseline` | 中断なしで曖昧な状態 `closed-ish` が書き込まれ、versionが2になる |
+| `read` | 中断なしで読み取り、statusは `open`、versionは1のまま |
+| `approve` | 書き込み前に中断し、承認後に再開してstatusが `investigating`、versionが2になる |
+| `deny` | 書き込み前に中断し、拒否応答を処理するために再開する。statusは `open`、versionは1のまま |
+| `timeout` | 書き込み前に中断するが再開しない。statusは `open`、versionは1のまま |
 
 ## 1. 承認なしの書き込みを基準として見る
 
@@ -96,7 +125,7 @@ python -m approval_demo.scenario approve --state-dir .h2-state
 
 ## 3. 拒否と時間切れを確認する
 
-`deny`シナリオでは、まず `before_decision.stop_reason: interrupt` で書き込み前に判断待ちになったことを確認します。その後、プログラムが拒否応答 `no` をエージェントへ渡して処理を再開します。`after_decision` が出力され、`ticket.status: open` と `ticket.version: 1` が保たれていれば、拒否応答を処理した後に書き込みがなかったことを確認できます。
+`deny`シナリオでは、まず `before_decision.stop_reason: interrupt` で書き込み前に判断待ちになったことを確認します。その後、プログラムが拒否応答 `no` を処理するためにエージェントを再開します。`after_decision` が出力され、`ticket.status: open` と `ticket.version: 1` が保たれていれば、拒否応答を処理した後に書き込みがなかったことを確認できます。
 
 ```bash
 python -m approval_demo.scenario deny --state-dir .h2-state
