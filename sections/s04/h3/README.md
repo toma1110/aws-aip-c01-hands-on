@@ -18,7 +18,11 @@ Guardrailを1件作成し、終了時に削除します。IAM role/policy、Clou
 
 ## 1. ローカルで4経路を比べる
 
-配布版の`sections/s04/h3`を取得し、そのディレクトリを作業場所にします。既存ファイルを上書きせず、使い捨ての新しいディレクトリで始めてください。
+講義資料URLの`tree/`の後にある40桁をコピーし、次のURLの`COMMIT`部分に置き換えてZIPを取得します。
+
+`https://github.com/toma1110/aws-aip-c01-hands-on/archive/COMMIT.zip`
+
+ZIPを新しい空のフォルダへ展開し、その中の`sections/s04/h3`を作業場所にします。既存フォルダへ重ねて展開しません。PCのローカル実習にはZIP内の一式を使います。
 
 Python 3.10以上を使います。WindowsではPython 3.10.20または3.13.14で確認しています。`python`が希望する版でない場合、Python LauncherがあるPCでは`py -3.10 -m venv .venv`または`py -3.13 -m venv .venv`を使えます。
 
@@ -32,8 +36,6 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-
-
 ### macOS / Linux
 
 ```bash
@@ -44,7 +46,7 @@ python3 -m venv .venv
 .venv/bin/python -m pytest -q
 ```
 
-`paths`の`model_output`、`application_log`、`tool_parameter`、`retrieved_reference`を見比べます。baselineでは各経路に2つずつ値があり、`leak_count`は合計8です。improvedではログから値がなくなり、ほか3経路も伏せ字となって合計0です。`baseline`は4経路それぞれにメールアドレスと確認コードが残るため合計8件、`improved`はログから値を除き、ほか3経路を伏せ字にするため0件です。いずれもモデル推論を含まないローカル比較です。結果は`.h3-state/baseline.json`と`.h3-state/improved.json`に保存されます。同名ファイルがあれば上書きせず停止します。別の新しい`--state-dir`を使ってください。
+`paths`の`model_output`、`application_log`、`tool_parameter`、`retrieved_reference`を見比べます。baselineでは4経路それぞれにメールアドレスと確認コードが残るため、`leak_count`は合計8です。improvedではログから値を除き、ほか3経路を伏せ字にするため合計0です。どちらもモデル推論を含まないローカル比較です。結果は`.h3-state/baseline.json`と`.h3-state/improved.json`に保存されます。同名ファイルがあれば上書きせず停止するため、新しい`--state-dir`を使ってください。
 
 ## 2. CloudShellで実行する
 
@@ -53,19 +55,27 @@ CloudShellでAWS CLIと`jq`が使えることを確認します。ホーム直�
 - `scripts/run_h3_cloudshell.sh`
 - `policy/least-privilege.json`
 
-アップロード前にホーム直下の同名ファイルを確認します。既に`run_h3_cloudshell.sh`または`least-privilege.json`があれば上書きせず、内容と所有者を確認してください。2ファイルのアップロード後、次のコマンドをサブシェルで実行します。`RUN_ID`は日付時刻付きで一意にし、出力先が存在しないことを先に確認してください。
+GitHubで個別に取得する場合は、[CloudShell実行スクリプト](scripts/run_h3_cloudshell.sh)と[ポリシー雛形](policy/least-privilege.json)をそれぞれ開き、**Download raw file**で保存します。表示されたコードをコピーして保存しないでください。H3専用の`.gitattributes`でスクリプトのLF改行を保ちます。READMEやZIP一式はCloudShellへアップロードしません。
+
+アップロード前にホーム直下の同名ファイルを確認します。既に`run_h3_cloudshell.sh`または`least-privilege.json`があれば上書きしません。自分が以前置いたファイルと確認でき、実行中の作業に使われていない場合だけ退避または削除してからアップロードします。所有者や用途が分からない場合は止めてください。次のサブシェルは日付時刻付きの一意な`RUN_ID`を作り、同名の保存先とGuardrailがない場合だけ進みます。
 
 ```bash
 (
-  set -e
+  set -euo pipefail
   RUN_ID="run-$(date -u +%Y%m%d-%H%M%S)"
+  [[ "$RUN_ID" =~ ^[A-Za-z0-9-]+$ ]] || { echo "RUN_IDが不正です。英数字とhyphenだけを使います。" >&2; exit 2; }
+  NAME="aip-c01-h3-$RUN_ID"
   SOURCE_SCRIPTS="$HOME/run_h3_cloudshell.sh"
   SOURCE_POLICY="$HOME/least-privilege.json"
-  RUN_DIR="$HOME/aip-c01-h3-$RUN_ID"
+  RUN_DIR="$HOME/$NAME"
 
   test -f "$SOURCE_SCRIPTS"
   test -f "$SOURCE_POLICY"
+  bash -n "$SOURCE_SCRIPTS"
+  jq empty "$SOURCE_POLICY"
   test ! -e "$RUN_DIR"
+  EXISTING_GUARDRAILS="$(aws bedrock list-guardrails --region us-east-1 --output json --no-cli-pager | jq -c --arg name "$NAME" '[.guardrails[] | select(.name == $name) | {id, name}]')"
+  if [[ "$EXISTING_GUARDRAILS" != "[]" ]]; then printf "同名Guardrailがあります。削除せず停止します: %s\n" "$EXISTING_GUARDRAILS" >&2; exit 1; fi
   WORK_DIR="$(mktemp -d "$HOME/aip-c01-h3-work-XXXXXX")"
   printf '実行ID: %s\n一時作業場所: %s\n結果の保存先: %s\n' "$RUN_ID" "$WORK_DIR" "$RUN_DIR"
 
@@ -92,7 +102,7 @@ CloudShellでAWS CLIと`jq`が使えることを確認します。ホーム直�
 
 ## 期待する結果
 
-`result.json`でfixtureが`synthetic-only`、`guardrail_action`が`GUARDRAIL_INTERVENED`、`masked_output`が`Contact {EMAIL}. Verification code: {SyntheticKey}.`、`allowed_resource`が`allowed`、`other_resource`が`implicitDeny`であることを確認します。
+`result.json`でfixtureが`synthetic-only`、`guardrail_action`が`GUARDRAIL_INTERVENED`、`masked_output`が`Contact {EMAIL}. Verification code: {SyntheticKey}.`、`allowed_resource`が`allowed`、`other_resource`が`implicitDeny`であることを確認します。通常終了時も`cleanup.json`の`remaining`が`[]`であることを確認し、失敗時と同じ完全一致名の一覧確認でも該当名が`[]`になることを確かめてください。どちらかが確認できなければ完了扱いにしません。
 
 検査するのは`source=OUTPUT`の出力テキストです。ログ、ツール引数、検索文書まで自動で保護されたとは判断せず、各経路で保存・送信前に最小化、検証、伏せ字化を行います。
 
@@ -100,15 +110,29 @@ AWS実測のsanitized response: [ApplyGuardrail](evidence/aws-apply-guardrail-sa
 
 ## 失敗した場合
 
-同じコマンドをすぐ再実行せず、リージョン、実行ID、エラー、結果ディレクトリの`result.json`と`cleanup.json`を確認します。
+同じRUN_IDで再実行しないでください。端末に表示したRUN_ID、エラー、AWSアカウント、リージョン`us-east-1`を確認します。`result.json`と`cleanup.json`が両方ある場合は内容を読み、cleanupの残存を確認します。どちらかがない場合、Guardrailが作成された後に処理が止まった可能性があります。実行したCloudShellの同じアカウントとリージョンで、RUN_IDから作られる完全一致名を調べます。
+
+```bash
+(
+  set -euo pipefail
+  RUN_ID="ここに実行時のRUN_ID全体を貼り付ける"
+  [[ "$RUN_ID" =~ ^run-[0-9]{8}-[0-9]{6}$ ]] || { echo "RUN_IDが空または形式違いです。実行時の値全体を貼り付けてください。" >&2; exit 2; }
+  NAME="aip-c01-h3-${RUN_ID}"
+  aws sts get-caller-identity
+  aws bedrock list-guardrails --region us-east-1 --output json \
+    | jq --arg name "$NAME" '[.guardrails[] | select(.name == $name) | {id, name}]'
+)
+```
+
+一覧に一致するGuardrailがあれば、表示されたIDと名前がこの実行のものか確かめます。名前が完全一致しない、複数ある、実行アカウントを確認できない場合は削除や再実行を止めてください。自分の今回の実行と確認できた場合だけ、表示されたIDを使って詳細を確認します。`aws bedrock get-guardrail --guardrail-identifier "確認したID" --region us-east-1`で名前が完全一致することを見てから、`aws bedrock delete-guardrail --guardrail-identifier "同じID" --region us-east-1`を実行します。最後に一覧をもう一度確認して名前が消えたことを確かめます。一致するものが0件なら、そのアカウント・リージョンに対象が残っていないことを確認します。原因と片付けを確認してから、新しい一意なRUN_IDで再試行します。
 
 - `AccessDeniedException`: 操作権限、SCP、permission boundary、session policyを確認します。権限を広げて回避しません。
 - `ValidationException`: Guardrail ID/version、`source=OUTPUT`、content JSON、regexにlookaroundがないことを確認します。
 - `ResourceNotFoundException`: 作成応答のGuardrail IDとリージョンを確認します。
 - IAM評価が想定外: `Resource`が作成Guardrail ARNと完全一致するか確認します。
-- `cleanup.json`に残存あり: 表示されたIDとGuardrail名を使ってus-east-1の一覧を確認し、対象を特定します。所有者や対象が不明なresourceを削除しません。
+- `cleanup.json`の`remaining`に項目あり: RUN_IDから作られる名前とIDを照合し、同じ実行・アカウント・us-east-1の自分のGuardrailと確かめた場合だけ削除します。
 
-cleanupの表示だけで完了と判断せず、Guardrails一覧から対象名が消えたことを確認します。失敗時はAWS ConsoleのGuardrailsで対象を手動確認し、削除が必要ならID・名前・リージョンを照合してから対象だけを削除し、一覧で再確認します。
+削除後は同じアカウント・us-east-1の一覧に完全一致名がないことを確認します。ID・名前・所有者を確かめられない場合は削除せず、再実行もしません。
 
 ## 終了と片付け
 
@@ -128,7 +152,7 @@ macOS / Linux:
 
 `remaining`が空でなければ、無関係ファイル、リンク、権限エラーなど残った理由を確認し、勝手に削除しません。cleanupは完全一致する`baseline.json`と`improved.json`だけを削除します。編集済み、不正、追加ファイル、リンク、空の無関係フォルダは保護されます。
 
-出力先を控え損ねた場合は、ホーム直下の`aip-c01-h3-run-日時`形式のフォルダから今回の実行に該当するものを確認します。特定できなければ削除しません。CloudShellでは実際に表示された結果パスの`cleanup.json`とGuardrails一覧を最後に確認します。自分がアップロードしたホーム直下の2ファイル、`WORK_DIR`、結果の`RUN_DIR`を確認し、内容と所有者が自分の今回の実習分と確かめられた場合だけ片付けます。他者のファイルや用途不明の場所は残します。
+出力先を控え損ねた場合は、ホーム直下から今回のRUN_IDに完全一致する結果フォルダだけを探します。特定できなければ削除しません。CloudShellでは結果パスの`cleanup.json`とGuardrails一覧を確認します。自分が今回アップロードした`run_h3_cloudshell.sh`と`least-privilege.json`、表示された一時作業フォルダ`WORK_DIR`、結果フォルダ`RUN_DIR`だけを片付けます。ホーム直下の同名ファイルが最初からあった場合や、所有者・内容・実行IDを確かめられない場合は削除しません。他者のファイルや用途不明の場所も残します。
 
 ## 実務へ持ち帰ること
 
