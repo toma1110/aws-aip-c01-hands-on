@@ -26,27 +26,85 @@ ZIPを新しい空のフォルダへ展開し、その中の`sections/s04/h3`を
 
 Python 3.10以上を使います。WindowsではPython 3.10.20または3.13.14で確認しています。`python`が希望する版でない場合、Python LauncherがあるPCでは`py -3.10 -m venv .venv`または`py -3.13 -m venv .venv`を使えます。
 
-### Windows PowerShell
+### 初回の準備
+
+PCで使うOSの欄だけを実行します。コマンドが失敗したら次へ進む前に原因を確認してください。同じ作業場所でもう一度比較するときは、作成済みの仮想環境を使い、「今回の保存先を選ぶ」から始めます。
+
+**Windows PowerShell**
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe -m h3.scenario baseline --state-dir .h3-state
-.\.venv\Scripts\python.exe -m h3.scenario improved --state-dir .h3-state
-.\.venv\Scripts\python.exe -m pytest -q
 ```
 
-### macOS / Linux
+**macOS / Linux**
 
 ```bash
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
-.venv/bin/python -m h3.scenario baseline --state-dir .h3-state
-.venv/bin/python -m h3.scenario improved --state-dir .h3-state
-.venv/bin/python -m pytest -q
 ```
 
-`paths`の`model_output`、`application_log`、`tool_parameter`、`retrieved_reference`を見比べます。baselineでは4経路それぞれにメールアドレスと確認コードが残るため、`leak_count`は合計8です。improvedではログから値を除き、ほか3経路を伏せ字にするため合計0です。どちらもモデル推論を含まないローカル比較です。結果は`.h3-state/baseline.json`と`.h3-state/improved.json`に保存されます。同名ファイルがあれば上書きせず停止するため、新しい`--state-dir`を使ってください。
+Ubuntuで仮想環境の作成時に `ensurepip is not available` と表示されたら、そのPythonに対応するvenvパッケージが必要な場合があります。途中まで作られた `.venv` は使わず、仮想環境を作成できるPython 3.10以上を用意して、ZIPを別の新しい場所に展開してからやり直してください。
+
+### 今回の保存先を選ぶ
+
+**比較を始めるたびに一度だけ**、次の手順で未使用の保存先を選びます。初回は `.h3-state`、そこに前の結果があれば `.h3-state/trial2`、さらに使用済みなら `.h3-state/trial3` と順に探します。`.h3-state` がファイルやリンクのとき、または自分の実習用フォルダか確かめられないときは、ここで止めてください。元の場所には触れず、別の場所にZIPを展開して始めます。
+
+**Windows PowerShell**
+
+```powershell
+$H3State = '.h3-state'
+$trial = 1
+while (Test-Path -LiteralPath $H3State) {
+    $trial++
+    $H3State = ".h3-state/trial$trial"
+}
+$H3State
+```
+
+**macOS / Linux**
+
+```bash
+H3_STATE=.h3-state
+trial=1
+while [ -e "$H3_STATE" ] || [ -L "$H3_STATE" ]; do
+    trial=$((trial + 1))
+    H3_STATE=".h3-state/trial$trial"
+done
+printf '%s\n' "$H3_STATE"
+```
+
+保存先が表示されたら、未使用の場所か確認してメモし、片付けまでPCの同じターミナルを開いたままにします。次の2回の実行の間や、片付けの前に保存先を選び直さないでください。
+
+### 保護の前後を比較する
+
+**Windows PowerShell**
+
+```powershell
+if ([string]::IsNullOrWhiteSpace($H3State)) {
+    Write-Warning '先に保存先を選んでください。'
+} else {
+    .\.venv\Scripts\python.exe -m h3.scenario baseline --state-dir "$H3State"
+    .\.venv\Scripts\python.exe -m h3.scenario improved --state-dir "$H3State"
+    .\.venv\Scripts\python.exe -m pytest -q
+}
+```
+
+**macOS / Linux**
+
+```bash
+if [ -n "${H3_STATE:-}" ]; then
+    .venv/bin/python -m h3.scenario baseline --state-dir "$H3_STATE"
+    .venv/bin/python -m h3.scenario improved --state-dir "$H3_STATE"
+    .venv/bin/python -m pytest -q
+else
+    printf '%s\n' '先に保存先を選んでください。'
+fi
+```
+
+`paths` の `model_output`、`application_log`、`tool_parameter`、`retrieved_reference` を見比べます。baselineでは4経路それぞれにメールアドレスと確認コードが残り、`leak_count` は計8件です。improvedではログから値を除き、ほかの3経路を伏せ字にするため0件です。どちらもPC上の比較です。モデル推論は行いません。
+
+選んだ場所に `baseline.json` と `improved.json` ができます。例えば `.h3-state/trial2` を使った場合は、その中の2件を見てください。同名のファイルがあれば上書きせずに停止します。その場合は前のファイルを今回の結果として使わず、「今回の保存先を選ぶ」に戻り、両方を新しい場所で実行します。
 
 ## 2. CloudShellで実行する
 
@@ -136,21 +194,35 @@ AWS実測のsanitized response: [ApplyGuardrail](evidence/aws-apply-guardrail-sa
 
 ## 終了と片付け
 
-AWS側の残存がないことを確認した後、ローカル作業場所で結果を削除します。
+AWS側に今回のGuardrailが残っていないことを確認したら、PCの `sections/s04/h3` で、今回使った保存先だけを片付けます。
 
-Windows PowerShell:
+1. PCで実習したターミナルに戻ります。PowerShellでは `$H3State`、macOS / Linuxでは `printf '%s\n' "$H3_STATE"` を実行し、表示された場所がメモと一致するか確認します。
+2. 値が空、不一致、または今回の結果か判断できない場合は、削除せずに止めます。ターミナルを閉じた場合は、メモと実際の2ファイルを照合できたときだけ同じ保存先を設定し直します。例えばメモが `.h3-state/trial2` ならPowerShellでは `$H3State = '.h3-state/trial2'`、macOS / Linuxでは `H3_STATE=.h3-state/trial2` です。
+3. 次のうち自分のOSのコマンドだけを実行します。
+
+**Windows PowerShell**
 
 ```powershell
-.\.venv\Scripts\python.exe -m h3.scenario cleanup --state-dir .h3-state
+if ([string]::IsNullOrWhiteSpace($H3State)) {
+    Write-Warning '保存先が未設定です。片付けは行いません。'
+} else {
+    .\.venv\Scripts\python.exe -m h3.scenario cleanup --state-dir "$H3State"
+}
 ```
 
-macOS / Linux:
+**macOS / Linux**
 
 ```bash
-.venv/bin/python -m h3.scenario cleanup --state-dir .h3-state
+if [ -n "${H3_STATE:-}" ]; then
+    .venv/bin/python -m h3.scenario cleanup --state-dir "$H3_STATE"
+else
+    printf '%s\n' '保存先が未設定です。片付けは行いません。'
+fi
 ```
 
-`remaining`が空でなければ、無関係ファイル、リンク、権限エラーなど残った理由を確認し、勝手に削除しません。cleanupは完全一致する`baseline.json`と`improved.json`だけを削除します。編集済み、不正、追加ファイル、リンク、空の無関係フォルダは保護されます。
+`remaining` が空なら、指定した保存先に残りはありません。`.h3-state/trial2` を選んだ場合、親の `.h3-state` と前の結果が残るのは正常です。続けて親フォルダに対して片付けを実行しないでください。
+
+cleanupは演習の出力と内容が一致する `baseline.json` と `improved.json` だけを削除します。変更したファイルや無関係なファイル、リンク、空の別フォルダは保護されます。`remaining` に項目があれば、指定した保存先と残った内容、アクセス権を確認してください。フォルダごと削除しないでください。
 
 出力先を控え損ねた場合は、ホーム直下から今回のRUN_IDに完全一致する結果フォルダだけを探します。特定できなければ削除しません。CloudShellでは結果パスの`cleanup.json`とGuardrails一覧を確認します。自分が今回アップロードした`run_h3_cloudshell.sh`と`least-privilege.json`、表示された一時作業フォルダ`WORK_DIR`、結果フォルダ`RUN_DIR`だけを片付けます。ホーム直下の同名ファイルが最初からあった場合や、所有者・内容・実行IDを確かめられない場合は削除しません。他者のファイルや用途不明の場所も残します。
 
