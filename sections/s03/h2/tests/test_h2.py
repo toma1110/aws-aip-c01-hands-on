@@ -59,6 +59,51 @@ def test_request_id_makes_retry_idempotent():
     assert second["version"] == 2
 
 
+def test_retry_returns_original_result_after_later_update(state_dir):
+    request = ("TKT-1001", "investigating", "Synthetic alert was confirmed", 1, "REQ-ABC12345")
+    first = safe_update(*request)
+    safe_update("TKT-1001", "resolved", "Synthetic alert was resolved", 2, "REQ-XYZ67890")
+    audit = (state_dir / "audit.json").read_bytes()
+
+    replay = safe_update(*request)
+    assert replay == {**first, "idempotent_replay": True}
+    assert (replay["status"], replay["version"]) == ("investigating", 2)
+    with pytest.raises(ValidationError, match="expected_version"):
+        safe_update(*request[:-1], "REQ-NEW12345")
+
+    current = read_ticket("TKT-1001")
+    assert (current["status"], current["version"]) == ("resolved", 3)
+    assert (state_dir / "audit.json").read_bytes() == audit
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"status": "resolved"},
+        {"reason": "A different synthetic reason"},
+        {"expected_version": 3},
+    ],
+)
+def test_request_id_cannot_be_reused_for_different_input(state_dir, change):
+    request = dict(
+        ticket_id="TKT-1001",
+        status="investigating",
+        reason="Synthetic alert was confirmed",
+        expected_version=1,
+        request_id="REQ-ABC12345",
+    )
+    safe_update(**request)
+    safe_update("TKT-1001", "resolved", "Synthetic alert was resolved", 2, "REQ-XYZ67890")
+    before = read_ticket("TKT-1001")
+    audit = (state_dir / "audit.json").read_bytes()
+
+    with pytest.raises(ValidationError, match="request_id"):
+        safe_update(**{**request, **change})
+
+    assert read_ticket("TKT-1001") == before
+    assert (state_dir / "audit.json").read_bytes() == audit
+
+
 def test_cleanup_leaves_no_generated_state(state_dir):
     result = cleanup()
     assert result["remaining"] == []

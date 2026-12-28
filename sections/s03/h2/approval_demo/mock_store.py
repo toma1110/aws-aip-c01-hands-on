@@ -124,8 +124,16 @@ def safe_update(
         raise ValidationError("ticket not found")
     audits = _load("audit.json", [])
     previous = next((event for event in audits if event.get("request_id") == request_id), None)
+    # A retry of an applied request can legitimately refer to an older version.
     if previous:
-        return {**ticket, "idempotent_replay": True}
+        if (
+            previous["ticket_id"] != ticket_id
+            or previous["after_status"] != status
+            or previous["reason"] != reason.strip()
+            or previous.get("expected_version") != expected_version
+        ):
+            raise ValidationError("request_id was already used for a different update")
+        return {**previous["result"], "idempotent_replay": True}
     if ticket["version"] != expected_version:
         raise ValidationError("expected_version does not match current version")
 
@@ -137,7 +145,12 @@ def safe_update(
         "approved-write",
         before,
         ticket,
-        {"reason": reason.strip(), "request_id": request_id},
+        {
+            "reason": reason.strip(),
+            "request_id": request_id,
+            "expected_version": expected_version,
+            "result": dict(ticket),
+        },
     )
     return {**ticket, "idempotent_replay": False}
 
