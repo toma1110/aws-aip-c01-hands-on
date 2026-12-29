@@ -1,24 +1,44 @@
-# AWS Certified Generative AI Developer - Professional (AIP-C01) 実習
+# AWS Certified Generative AI Developer - Professional 試験対策（AIP-C01）
 
-Udemy講座「AWS Certified Generative AI Developer - Professional（AIP-C01）設計判断集中講座」の受講者向けリポジトリです。MIT Licenseで公開しています。詳しくは[LICENSE](LICENSE)を確認してください。
+Udemy講座の実習手順と復習用のメモをまとめています。[MIT License](LICENSE)で公開しています。
 
-## 利用方法
+**復習だけなら**、下の[章一覧](#講座の全10章)から読みたい資料を開いてください。AWSへのサインインや教材のダウンロードは不要です。
+
+## 4つの実習
+
+第2章と第4章ではAWSを使い、利用料が発生する場合があります。第3章と第6章は手元のPCだけで実行できます。実習ごとに、下のリンクから準備を始めてください。
+
+| 講義と手順書 | 用意する環境 | 結果から考えること |
+| --- | --- | --- |
+| 第2章・[第10講 H1 検索と回答の比較](sections/s02/h1/README.md) | AWS CloudShell | 同じ4問で手順書に絞る前後を比較。検索順位が上がっても、回答のすべてに根拠があるか。 |
+| 第3章・[第20講 H2 書き込み前の承認](sections/s03/h2/README.md) | PCでPython 3.10以上 | 承認、拒否、時間切れで、処理は再開したか。チケットは更新されたか。 |
+| 第4章・[第28講 H3 情報保護と権限](https://github.com/toma1110/aws-aip-c01-hands-on/tree/4de1af725719d19eb5644c4f8e4e69bd41062d52/sections/s04/h3) | PCでPython 3.10以上とAWS CloudShell | PCで出力・ログ・ツール引数・検索文書を比較。AWSでは何を保護できるか、どのGuardrailに対する操作を許可する設定か。 |
+| 第6章・[第42講 H4 更新の判断](https://github.com/toma1110/aws-aip-c01-hands-on/blob/23c8b7242ae9494043c2f8cf6dbd58a1c860019a/sections/s06/h4/README.md) | PCでPython 3.11以上 | 固定データで品質、遅延、費用を比較。平均が改善しても更新を止めるのはどんな場合か。 |
+
+### 教材の取り方
+
+- 第10講は手順書の3ファイルを個別に保存します。第20講は最新版のZIPを新しい場所に展開します。
+- 第28講と第42講は講義の資料で指定された版を使います。上の表のリンクを開き、URLの `tree/`（第28講）または `blob/`（第42講）の直後にある40桁の英数字を、手順書に沿って使います。
+- 最新の資料をまとめて手元で読みたい場合は、次の方法でも取得できます。第28講と第42講を実行する場合は、指定された版を別に取得してください。
 
 ```bash
 git clone https://github.com/toma1110/aws-aip-c01-hands-on.git
 cd aws-aip-c01-hands-on
 ```
 
-講義の資料リンクで版が指定されている場合は、リンク先の手順でその版を取得してください。上のコマンドは最新版を取得する例です。実習を始める前に、該当するREADMEで環境、料金、権限、手順を確認します。後片付けは必ず実習の直後に行い、第10章で記録と残存状況を再確認してください。
+**AWSを使う前に**　実習用のアカウント、バージニア北部（`us-east-1`）の利用可否、必要な権限、最新の料金と利用上限を手順書で確認します。
 
-## 4つの実習
+- 第10講は米国内の別リージョンで回答を生成する場合があります。処理場所に制約がある方は、[Nova Microの仕様](https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-nova-micro.html)で `us.amazon.nova-micro-v1:0` の表を開き、`us-east-1` からの送信先（Destination Regions）がすべて利用可能か、実行前に確認してください。
+- 第28講では、PC上の模擬結果とAWSでの検証結果を分けて確認します。
 
-- [第2章 H1：低品質RAGを測定して改善する](sections/s02/h1/README.md) — CloudShellで同じ4問を使って検索条件の有無を比べます。us-east-1、必要な権限、最新料金を事前に確認してください。スクリプトが実習用リソースを削除したら終了コードが0であることと、`cleanup.json`の`residual_count`が0で、確認対象がすべて`absent`であることを確認します。`unknown`は未確認です。すぐには再実行せず、状態を調べてください。
-- [第3章 H2：Strands AgentsとMCPで書き込み前の承認を確認する](sections/s03/h2/README.md) — 合成チケットで承認、拒否、時間切れ、重複防止を確認します。Python 3.10以上が必要です。AWSは使わず、専用の状態ファイルを使います。実習直後に専用の状態ファイルを片付け、`remaining: []`を確認してください。
-- [第4章 H3：Guardrails・合成PII・IAMで情報漏えい経路を塞ぐ](sections/s04/h3/README.md) — 合成値で保護範囲を比べます。us-east-1のAWSアカウントが必要です。ローカルで模擬確認した後、CloudShellで有料のAWS資源を使います。終了時にスクリプトが削除するGuardrailについて、`cleanup.json`とGuardrails一覧の両方で残存がないことを確認してから、ローカルの生成物を片付けてください。
-- [第6章 H4：EvaluationからRegression Gateを作る](sections/s06/h4/README.md) — 固定データで品質、重大ケース、遅延、費用を評価します。Python 3.11以上で実行してください。AWSは不要です。実習直後に今回と同じ出力先だけを片付け、`remaining: []`を確認します。未変更の既知ファイルだけが削除対象です。変更済み・追加ファイルは残るため、内容を確認してください。
+## 実習が終わったら
 
-H4の手順にある40桁の版番号は、[第42講で使う手順書](https://github.com/toma1110/aws-aip-c01-hands-on/blob/23c8b7242ae9494043c2f8cf6dbd58a1c860019a/sections/s06/h4/README.md) のURLで確認できます。すでにその版を取得した場合は、展開先の `sections/s06/h4` に移動して、Pythonの確認から始めてください。
+実習直後に各手順書に沿って片付け、[第10章の確認表](sections/s10/README.md)に結果を控えます。場所や対象を特定できないときは削除や再実行を止めてください。
+
+- **第10講**　同じ実行の終了コードと `cleanup.json` の `residual_count` がともに0で、4項目すべてが `absent` かを確認します。`unknown` は未確認です。
+- **第20講**　実習時と片付け時の保存先が一致し、`removed` に `tickets.json` と `audit.json` の両方があり、`remaining` が `[]` かを確認します。
+- **第28講**　CloudShellの `cleanup.json` とGuardrailsの一覧で、今回のGuardrailが残っていないことを確認してから、PCの今回の保存先を片付けます。
+- **第42講**　今回の出力先だけを片付けて `remaining` が `[]` かを確認します。変更したファイルや追加したファイルが残ったら、削除を進めずに内容を確認します。
 
 ## 講座の全10章
 
@@ -26,7 +46,7 @@ H4の手順にある40桁の版番号は、[第42講で使う手順書](https://
 | --- | --- |
 | 第1章 | はじめに・[第2講と第3講の演習メモ（任意）](sections/s01/README.md) |
 | 第2章 | 基盤モデル・プロンプト・RAG・[第9〜11講の演習と実習](sections/s02/README.md) |
-| 第3章 | Agent・Strands・MCP |
+| 第3章 | エージェント・Strands・MCP・[第20講の中断・再開と更新を比べる記入例](sections/s03/README.md) |
 | 第4章 | AI安全性・セキュリティ・ガバナンス・[マスキング後の表示とツール実行](sections/s04/README.md) |
 | 第5章 | コスト・性能・可観測性・[費用と待ち時間を検算する3問](sections/s05/README.md) |
 | 第6章 | 評価・テスト・トラブルシューティング・[H4の手順と実習後の復習](sections/s06/README.md) |
@@ -35,10 +55,10 @@ H4の手順にある40桁の版番号は、[第42講で使う手順書](https://
 | 第9章 | [模擬試験2回の時間配分と復習メモ](sections/s09/README.md) |
 | 第10章 | おわりに・[実習の片付け記録を見直す](sections/s10/README.md) |
 
-各実習の後片付けは実習直後に済ませてください。第10章では、記録を見直し、AWS資源などが残っていないか再確認します。
+各実習の後片付けは実習直後に済ませてください。第10章では、記録を見直し、AWSリソースなどが残っていないか再確認します。
 
 ## 安全上の共通ルール
 
 - 実際の認証情報、個人情報、本番データをサンプルやログへ入れないでください。
-- AWS資源を作成する前に、対象Region、最新料金、サービス利用上限、必要権限を各実習READMEで確認してください。
+- AWSリソースを作成する前に、対象リージョン、最新料金、サービス利用上限、必要権限を各実習READMEで確認してください。
 - 後片付けで`unknown`やエラーが出た場合は完了とみなさず、対象を確認してください。所有者や用途が不明な資源を削除しないでください。

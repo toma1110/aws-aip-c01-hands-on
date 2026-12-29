@@ -4,15 +4,17 @@
 
 ## 手元のメモに写す表
 
+第4章と第6章のリンクは講義で指定された版の手順書です。以前の版で実習した場合は、そのときの手順書と記録を照合してください。
+
 各行の結果に「確認済み」「未確認」「対象外」のどれかを書きます。実施しなかった部分は「対象外」、途中で止まった場合や記録がなく判断できない場合は「未確認」です。複数回試した場合は、実行ごとに記録を分けてください。
 
 | 実習と確認場所 | 照合する記録 | 結果と次に確かめること |
 | --- | --- | --- |
 | [第2章　検索](../s02/h1/README.md)・AWS | 終了コード（　）／残存数（　）／4項目すべてが `absent` か（　） | ＿＿＿＿ |
 | [第3章　承認](../s03/h2/README.md)・PC | 保存先の一致（　）／`removed`（　）／`remaining`（　） | ＿＿＿＿ |
-| [第4章　情報保護](../s04/h3/README.md)・AWS | CloudShellの `remaining`（　）／Guardrails一覧に対象があるか（　） | ＿＿＿＿ |
+| [第4章　情報保護](https://github.com/toma1110/aws-aip-c01-hands-on/tree/4de1af725719d19eb5644c4f8e4e69bd41062d52/sections/s04/h3)・AWS | CloudShellの `remaining`（　）／Guardrails一覧に対象があるか（　） | ＿＿＿＿ |
 | 第4章　情報保護・PC | 今回の保存先（　）／同じ保存先の `remaining`（　） | ＿＿＿＿ |
-| [第6章　評価](../s06/h4/README.md)・PC | 今回の出力先（　）／`remaining`（　） | ＿＿＿＿ |
+| [第6章　評価](https://github.com/toma1110/aws-aip-c01-hands-on/blob/23c8b7242ae9494043c2f8cf6dbd58a1c860019a/sections/s06/h4/README.md)・PC | 今回の出力先（　）／`remaining`（　） | ＿＿＿＿ |
 
 **記入例**　第4章でCloudShellの `remaining` が `[]` でも、権限不足でGuardrails一覧を開けなければ、AWSの行は「未確認。管理者に一覧の確認を相談」と書きます。PCの結果でこの欄を埋めることはできません。
 
