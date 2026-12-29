@@ -45,7 +45,7 @@ cd aws-aip-c01-hands-on
 | 章 | テーマ |
 | --- | --- |
 | 第1章 | はじめに・[第2講と第3講の演習メモ（任意）](sections/s01/README.md) |
-| 第2章 | 基盤モデル・プロンプト・RAG・[第9〜11講の演習と実習](sections/s02/README.md) |
+| 第2章 | 基盤モデル・プロンプト・RAG・[第6・7講と第9〜11講の演習・実習](sections/s02/README.md) |
 | 第3章 | エージェント・Strands・MCP・[第15・17・18講の演習と第20講の記入例](sections/s03/README.md) |
 | 第4章 | AI安全性・セキュリティ・ガバナンス・[マスキング後の表示とツール実行](sections/s04/README.md) |
 | 第5章 | コスト・性能・可観測性・[費用と待ち時間を検算する3問](sections/s05/README.md) |
