@@ -105,6 +105,12 @@ python -c "from pathlib import Path; print(Path('.h2-state').resolve())"
 | `deny` | 書き込み前に中断し、拒否応答を処理するために再開する。statusは `open`、versionは1のまま |
 | `timeout` | 書き込み前に中断するが再開しない。statusは `open`、versionは1のまま |
 
+### チケットに指定できる状態
+
+初期状態は `open` です。更新内容を検証する `update_ticket_status` で指定できる変更先は `investigating`（調査中）と `resolved`（解決済み）の二つです。設計例で `closed` を見た方も、この実習では解決済みに `resolved` を使います。
+
+次の `baseline` だけは、検証を省いた別のツールを使います。そこで `closed-ish` が保存されるのは、入力を検証しなかったためです。シナリオに渡す値は設定済みなので、書き換える必要はありません。
+
 ## 1. 承認なしの書き込みを基準として見る
 
 まず、承認制御のない書き込みがどうなるかを確認します。`agent.stop_reason: end_turn`と`agent.interrupt_count: 0`なら、処理が中断されずに終わっています。`ticket.status: closed-ish`、`ticket.version: 2`なら、曖昧な状態値が保存されたことを示します。この結果を次のシナリオと比べます。
