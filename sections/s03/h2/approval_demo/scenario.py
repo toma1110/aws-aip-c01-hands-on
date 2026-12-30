@@ -118,17 +118,23 @@ def main() -> int:
     parser.add_argument("--state-dir", default=".h2-state")
     args = parser.parse_args()
     os.environ["H2_STATE_DIR"] = str(Path(args.state_dir).resolve())
-    if args.scenario == "baseline":
-        result = run_baseline()
-    elif args.scenario == "read":
-        result = run_read_only()
-    elif args.scenario == "cleanup":
-        try:
+    try:
+        if args.scenario == "baseline":
+            result = run_baseline()
+        elif args.scenario == "read":
+            result = run_read_only()
+        elif args.scenario == "cleanup":
             result = cleanup()
-        except (ValidationError, OSError) as exc:
+        else:
+            result = run_improved(args.scenario)
+    except ValidationError as exc:
+        if args.scenario == "cleanup":
             parser.error(f"{exc} 実習時の保存先と残ったファイルを確認してください。")
-    else:
-        result = run_improved(args.scenario)
+        parser.error(f"{exc} 元のフォルダを残し、ZIPを別の新しい場所に展開して、準備からやり直してください。")
+    except OSError as exc:
+        if args.scenario == "cleanup":
+            parser.error(f"片付けに失敗しました。実習時の保存先と残ったファイルを確認してください: {exc}")
+        raise
     print(json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True))
     return 0
 

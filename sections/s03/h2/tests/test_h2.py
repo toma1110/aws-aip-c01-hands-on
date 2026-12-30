@@ -116,13 +116,32 @@ def test_cleanup_only_removes_the_two_demo_files(state_dir, monkeypatch):
     with pytest.raises(ValidationError):
         cleanup()
     assert tickets.read_bytes() == original
+    with pytest.raises(ValidationError):
+        reset()
+    assert tickets.read_bytes() == original and not audit.exists()
 
     audit.write_text("[]", encoding="utf-8")
     tickets.write_text("{}", encoding="utf-8")
     with pytest.raises(ValidationError):
         cleanup()
     assert tickets.read_bytes() == b"{}" and audit.read_bytes() == b"[]"
+    with pytest.raises(ValidationError):
+        reset()
+    assert tickets.read_bytes() == b"{}" and audit.read_bytes() == b"[]"
 
+    tickets.write_bytes(original + b" ")
+    for foreign_audit in (b"{}", b'[{"ticket_id":"TKT-1001","event_type":"approved-write","memo":"other"}]'):
+        audit.write_bytes(foreign_audit)
+        foreign_tickets = tickets.read_bytes()
+        with pytest.raises(ValidationError):
+            cleanup()
+        assert tickets.read_bytes() == foreign_tickets and audit.read_bytes() == foreign_audit
+        with pytest.raises(ValidationError):
+            reset()
+        assert tickets.read_bytes() == foreign_tickets and audit.read_bytes() == foreign_audit
+
+    tickets.write_bytes(original)
+    audit.write_bytes(b"[]")
     reset()
     memo = state_dir / "memo.txt"
     memo.write_text("keep", encoding="utf-8")

@@ -46,8 +46,76 @@ def _write_json(path: Path, value: Any) -> None:
             os.unlink(temp_name)
 
 
+def _valid_pair(tickets: Any, audit: Any) -> bool:
+    ticket = tickets.get("TKT-1001") if isinstance(tickets, dict) else None
+    if not (
+        isinstance(ticket, dict)
+        and len(tickets) == 1
+        and set(ticket) == {"ticket_id", "summary", "status", "version"}
+        and ticket["ticket_id"] == "TKT-1001"
+        and ticket["summary"] == DEMO_SUMMARY
+        and isinstance(ticket["status"], str)
+        and isinstance(ticket["version"], int)
+        and not isinstance(ticket["version"], bool)
+        and isinstance(audit, list)
+        and ticket["version"] == 1 + len(audit)
+    ):
+        return False
+    status = "open"
+    for index, event in enumerate(audit):
+        if not isinstance(event, dict) or event.get("event_type") not in ("baseline-write", "approved-write"):
+            return False
+        common = {"event_type", "occurred_at", "ticket_id", "before_status", "after_status"}
+        extra = (
+            {"status"}
+            if event["event_type"] == "baseline-write"
+            else {"reason", "request_id", "expected_version", "result"}
+        )
+        if set(event) != common | extra or event["ticket_id"] != "TKT-1001":
+            return False
+        if event["before_status"] != status or not isinstance(event["after_status"], str):
+            return False
+        try:
+            datetime.fromisoformat(event["occurred_at"])
+        except (TypeError, ValueError):
+            return False
+        if event["event_type"] == "approved-write":
+            result = event["result"]
+            if (
+                not isinstance(event["reason"], str)
+                or not event["reason"].strip()
+                or not isinstance(event["request_id"], str)
+                or not re.fullmatch(r"REQ-[A-Z0-9]{8}", event["request_id"])
+                or event["expected_version"] != index + 1
+                or result != {**ticket, "status": event["after_status"], "version": index + 2}
+            ):
+                return False
+        elif event["status"] != event["after_status"]:
+            return False
+        status = event["after_status"]
+    return ticket["status"] == status
+
+
+def _checked_pair(*, allow_new: bool = False) -> tuple[Path, Path]:
+    paths = (_path("tickets.json"), _path("audit.json"))
+    present = [path.exists() for path in paths]
+    if allow_new and not any(present):
+        return paths
+    if not all(path.is_file() and not path.is_symlink() for path in paths):
+        raise ValidationError("tickets.json と audit.json が通常のファイルとして両方そろっていません。")
+    try:
+        tickets, audit = (json.loads(path.read_text(encoding="utf-8")) for path in paths)
+    except (OSError, ValueError) as exc:
+        raise ValidationError("状態ファイルの JSON を読み取れません。") from exc
+    if not _valid_pair(tickets, audit):
+        raise ValidationError("この演習のチケットと監査記録を確認できません。")
+    return paths
+
+
 def reset() -> dict[str, Any]:
-    _workspace().mkdir(parents=True, exist_ok=True)
+    root = _workspace()
+    root.mkdir(parents=True, exist_ok=True)
+    paths = _checked_pair(allow_new=True)
     initial = {
         "TKT-1001": {
             "ticket_id": "TKT-1001",
@@ -56,36 +124,14 @@ def reset() -> dict[str, Any]:
             "version": 1,
         }
     }
-    _write_json(_path("tickets.json"), initial)
-    _write_json(_path("audit.json"), [])
+    _write_json(paths[0], initial)
+    _write_json(paths[1], [])
     return initial
 
 
 def cleanup() -> dict[str, Any]:
     root = _workspace()
-    paths = [_path("tickets.json"), _path("audit.json")]
-    # Check both files before removing either. A typo must not create an empty workspace.
-    if not all(path.is_file() for path in paths):
-        raise ValidationError("tickets.json と audit.json が両方そろっていません。")
-    try:
-        tickets, audit = (json.loads(path.read_text(encoding="utf-8")) for path in paths)
-    except ValueError as exc:
-        raise ValidationError("状態ファイルの JSON を読み取れません。") from exc
-    ticket = tickets.get("TKT-1001") if isinstance(tickets, dict) else None
-    if not (
-        isinstance(ticket, dict)
-        and len(tickets) == 1
-        and ticket.get("ticket_id") == "TKT-1001"
-        and ticket.get("summary") == DEMO_SUMMARY
-        and isinstance(audit, list)
-        and all(
-            isinstance(event, dict)
-            and event.get("ticket_id") == "TKT-1001"
-            and event.get("event_type") in ("baseline-write", "approved-write")
-            for event in audit
-        )
-    ):
-        raise ValidationError("この演習のチケットと監査記録を確認できません。")
+    paths = _checked_pair()
     for path in paths:
         path.unlink()
     remaining = sorted(p.name for p in root.iterdir())
