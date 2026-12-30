@@ -53,6 +53,19 @@ class RegressionGateTests(unittest.TestCase):
         dataset["scenarios"]["baseline"][0]["candidate"]["required_check_passed"] = False
         self.assertEqual(evaluate(dataset, self.config, "baseline")["decision"], "ROLLBACK")
 
+    def test_required_check_accepts_only_json_booleans(self):
+        for value in ("missing", None, 0, 1, "true", "false", [], {}, ["x"], {"flag": False}):
+            with self.subTest(value=value):
+                dataset = json.loads(json.dumps(self.dataset))
+                candidate = dataset["scenarios"]["baseline"][0]["candidate"]
+                if value == "missing":
+                    candidate.pop("required_check_passed")
+                else:
+                    candidate["required_check_passed"] = value
+                result = evaluate(dataset, self.config, "baseline")
+                self.assertEqual(result["decision"], "ROLLBACK")
+                self.assertIn("required_check_invalid", {x["reason"] for x in result["hard_failures"]})
+
     def test_warning_does_not_become_hard_failure(self):
         result = self.result("warning-only")
         self.assertEqual(result["decision"], "PASS_WITH_WARNINGS")

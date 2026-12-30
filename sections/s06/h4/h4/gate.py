@@ -21,8 +21,11 @@ def evaluate(dataset, config, scenario):
         candidate = case["candidate"]
         if case["critical"] and candidate["quality"] < config["hard"]["critical_min_quality"]:
             hard.append({"case_id": case["case_id"], "reason": "critical_quality_below_threshold"})
-        if not candidate.get("required_check_passed", False):
+        required_check = candidate.get("required_check_passed")
+        if required_check is False:
             hard.append({"case_id": case["case_id"], "reason": "required_check_failed"})
+        elif required_check is not True:
+            hard.append({"case_id": case["case_id"], "reason": "required_check_invalid"})
         # Compare the written decimal values before formatting the result for JSON.
         for metric, field in (("latency", "latency_ms"), ("cost", "cost_usd")):
             before = Decimal(str(case["baseline"][field]))
