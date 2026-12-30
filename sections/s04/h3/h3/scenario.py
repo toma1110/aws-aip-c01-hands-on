@@ -68,41 +68,65 @@ def run(phase):
     }
 
 
-def cleanup(state_dir):
-    path = Path(state_dir)
+def unique_fields(pairs):
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("同じ名前の項目が複数あります")
+    return fields
+
+
+def cleanup(state_dir, *, require_existing=False):
+    raw_state_dir = str(state_dir)
+    if not raw_state_dir.strip():
+        raise ValueError("保存先を指定してください")
+    path = Path(raw_state_dir)
+    result = {"state_dir": raw_state_dir, "removed": [], "remaining": []}
     if not path.exists():
-        return {"remaining": []}
+        if require_existing:
+            raise FileNotFoundError(f"保存先が見つかりません: {raw_state_dir}")
+        return result
     if not safe_state_dir(path) or path.is_symlink() or not path.is_dir():
-        return {"remaining": [str(path)]}
-    removed_any = False
+        result["remaining"].append(str(path))
+        return result
     for phase in ("baseline", "improved"):
-        item = path / f"{phase}.json"
+        name = f"{phase}.json"
+        item = path / name
         if is_reparse_point(item) or item.is_symlink() or not item.is_file():
             continue
         try:
-            recorded = json.loads(item.read_text(encoding="utf-8"))
+            recorded = json.loads(item.read_text(encoding="utf-8"), object_pairs_hook=unique_fields)
+            # Pythonの比較では true と 1 が等しいため、JSONの型も照合する。
+            if json.dumps(recorded, sort_keys=True) != json.dumps(run(phase), sort_keys=True):
+                continue
+            item.unlink()
         except (OSError, ValueError):
             continue
-        if recorded == run(phase):
-            item.unlink()
-            removed_any = True
-    if removed_any:
+        result["removed"].append(name)
+    if result["removed"]:
         try:
             path.rmdir()
         except OSError:
             pass
-    return {"remaining": [] if not path.exists() else [str(path)]}
+    if path.exists():
+        result["remaining"].append(str(path))
+    return result
 
 
 def main():
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(encoding="utf-8")
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser()
     parser.add_argument("phase", choices=["baseline", "improved", "cleanup"])
     parser.add_argument("--state-dir", default=".h3-state")
     args = parser.parse_args()
+    if not args.state_dir.strip():
+        parser.error("保存先を指定してください")
     if args.phase == "cleanup":
-        result = cleanup(args.state_dir)
+        try:
+            result = cleanup(args.state_dir, require_existing=True)
+        except FileNotFoundError as error:
+            parser.error(str(error))
     else:
         result = run(args.phase)
         path = Path(args.state_dir)
@@ -120,6 +144,8 @@ def main():
         except OSError as error:
             parser.error(f"結果を安全に保存できません: {error}")
     print(json.dumps(result, ensure_ascii=False, sort_keys=True))
+    if args.phase == "cleanup" and result["remaining"]:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

@@ -117,3 +117,57 @@ def test_cleanup_is_safe_to_repeat(tmp_path):
     (state / "baseline.json").write_text(json.dumps(run("baseline")), encoding="utf-8")
     assert cleanup(state)["remaining"] == []
     assert cleanup(state)["remaining"] == []
+
+
+def run_cli(tmp_path, phase, state_dir):
+    env = os.environ.copy()
+    env["PYTHONPATH"] = str(Path(__file__).resolve().parents[1])
+    return subprocess.run(
+        [sys.executable, "-m", "h3.scenario", phase, "--state-dir", str(state_dir)],
+        cwd=tmp_path, capture_output=True, text=True, encoding="utf-8", env=env,
+    )
+
+
+@pytest.mark.parametrize("phase", ["baseline", "improved", "cleanup"])
+@pytest.mark.parametrize("state_dir", ["", "   "])
+def test_reject_blank_state_dir(tmp_path, phase, state_dir):
+    result = run_cli(tmp_path, phase, state_dir)
+    assert result.returncode == 2
+    assert "保存先を指定してください" in result.stderr
+    assert not list(tmp_path.iterdir())
+
+
+def test_cleanup_rejects_wrong_or_repeated_path(tmp_path):
+    for phase in ("baseline", "improved"):
+        assert run_cli(tmp_path, phase, "trial2").returncode == 0
+    wrong = run_cli(tmp_path, "cleanup", "trial22")
+    assert wrong.returncode == 2
+    assert "保存先が見つかりません" in wrong.stderr
+    assert not wrong.stdout
+    done = run_cli(tmp_path, "cleanup", "trial2")
+    assert done.returncode == 0
+    assert json.loads(done.stdout) == {
+        "state_dir": "trial2", "removed": ["baseline.json", "improved.json"], "remaining": [],
+    }
+    assert not (tmp_path / "trial2").exists()
+    assert run_cli(tmp_path, "cleanup", "trial2").returncode == 2
+
+
+@pytest.mark.parametrize("edit", ["number", "duplicate"])
+def test_cleanup_reports_files_preserved_after_edit(tmp_path, edit):
+    state = tmp_path / "trial"
+    state.mkdir()
+    (state / "baseline.json").write_text(json.dumps(run("baseline")), encoding="utf-8")
+    data = json.dumps(run("improved"))
+    if edit == "number":
+        data = data.replace('"pass": true', '"pass": 1')
+    else:
+        data = '{"phase": "edited", ' + data[1:]
+    target = state / "improved.json"
+    target.write_text(data, encoding="utf-8")
+    result = run_cli(tmp_path, "cleanup", "trial")
+    assert result.returncode == 1
+    assert json.loads(result.stdout) == {
+        "state_dir": "trial", "removed": ["baseline.json"], "remaining": ["trial"],
+    }
+    assert target.read_text(encoding="utf-8") == data

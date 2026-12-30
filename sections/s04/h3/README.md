@@ -85,8 +85,10 @@ if ([string]::IsNullOrWhiteSpace($H3State)) {
     Write-Warning '先に保存先を選んでください。'
 } else {
     .\.venv\Scripts\python.exe -m h3.scenario baseline --state-dir "$H3State"
-    .\.venv\Scripts\python.exe -m h3.scenario improved --state-dir "$H3State"
-    .\.venv\Scripts\python.exe -m pytest -q
+    if ($LASTEXITCODE -eq 0) {
+        .\.venv\Scripts\python.exe -m h3.scenario improved --state-dir "$H3State"
+        if ($LASTEXITCODE -eq 0) { .\.venv\Scripts\python.exe -m pytest -q }
+    }
 }
 ```
 
@@ -94,9 +96,9 @@ if ([string]::IsNullOrWhiteSpace($H3State)) {
 
 ```bash
 if [ -n "${H3_STATE:-}" ]; then
-    .venv/bin/python -m h3.scenario baseline --state-dir "$H3_STATE"
-    .venv/bin/python -m h3.scenario improved --state-dir "$H3_STATE"
-    .venv/bin/python -m pytest -q
+    .venv/bin/python -m h3.scenario baseline --state-dir "$H3_STATE" &&
+        .venv/bin/python -m h3.scenario improved --state-dir "$H3_STATE" &&
+        .venv/bin/python -m pytest -q
 else
     printf '%s\n' '先に保存先を選んでください。'
 fi
@@ -194,9 +196,11 @@ AWS実測のsanitized response: [ApplyGuardrail](evidence/aws-apply-guardrail-sa
 
 ## 終了と片付け
 
-AWS側に今回のGuardrailが残っていないことを確認したら、PCの `sections/s04/h3` で、今回使った保存先だけを片付けます。
+### PCで今回の結果を片付ける
 
-1. PCで実習したターミナルに戻ります。PowerShellでは `$H3State`、macOS / Linuxでは `printf '%s\n' "$H3_STATE"` を実行し、表示された場所がメモと一致するか確認します。
+AWSを使った場合は、今回のGuardrailが残っていないことを先に確認します。PCの `sections/s04/h3` に戻り、今回の保存先だけを片付けます。
+
+1. 実習したターミナルで、PowerShellなら `$H3State`、macOS / Linuxなら `printf '%s\n' "$H3_STATE"` を実行します。表示された場所がメモと一致し、そこに今回の `baseline.json` と `improved.json` があることを確認します。
 2. 値が空、不一致、または今回の結果か判断できない場合は、削除せずに止めます。ターミナルを閉じた場合は、メモと実際の2ファイルを照合できたときだけ同じ保存先を設定し直します。例えばメモが `.h3-state/trial2` ならPowerShellでは `$H3State = '.h3-state/trial2'`、macOS / Linuxでは `H3_STATE=.h3-state/trial2` です。
 3. 次のうち自分のOSのコマンドだけを実行します。
 
@@ -207,6 +211,7 @@ if ([string]::IsNullOrWhiteSpace($H3State)) {
     Write-Warning '保存先が未設定です。片付けは行いません。'
 } else {
     .\.venv\Scripts\python.exe -m h3.scenario cleanup --state-dir "$H3State"
+    Write-Output "終了コード $LASTEXITCODE"
 }
 ```
 
@@ -215,14 +220,25 @@ if ([string]::IsNullOrWhiteSpace($H3State)) {
 ```bash
 if [ -n "${H3_STATE:-}" ]; then
     .venv/bin/python -m h3.scenario cleanup --state-dir "$H3_STATE"
+    printf '終了コード %s\n' "$?"
 else
     printf '%s\n' '保存先が未設定です。片付けは行いません。'
 fi
 ```
 
-`remaining` が空なら、指定した保存先に残りはありません。`.h3-state/trial2` を選んだ場合、親の `.h3-state` と前の結果が残るのは正常です。続けて親フォルダに対して片付けを実行しないでください。
+**確認例**　今回の保存先が `.h3-state/trial2` なら、次のように表示されます。動画の `remaining` に加えて、手順書の版では保存先と削除したファイル名も表示します。
 
-cleanupは演習の出力と内容が一致する `baseline.json` と `improved.json` だけを削除します。変更したファイルや無関係なファイル、リンク、空の別フォルダは保護されます。`remaining` に項目があれば、指定した保存先と残った内容、アクセス権を確認してください。フォルダごと削除しないでください。
+```text
+{"remaining": [], "removed": ["baseline.json", "improved.json"], "state_dir": ".h3-state/trial2"}
+終了コード 0
+```
+
+- **完了**　`state_dir` がメモと一致し、`removed` に2ファイルがそろい、`remaining` が `[]` で終了コードが0なら、今回の結果を片付けられました。初回に `.h3-state` を使った場合は、その名前が表示されます。今回が `trial2` なら、親の `.h3-state` と前回の結果は残します。親に対して続けて片付けを実行しないでください。
+- **保存先が見つからない（終了コード2）**　`trial2` を `trial22` と入力した場合や、すでに片付けた場所を再指定した場合です。先ほどの実行結果とメモを照合します。別の場所を順に試すのは避けてください。
+- **保存先が残った（終了コード1）**　`remaining` に残った保存先が表示されます。`removed` で削除済みの名前を確認します。変更したファイル、追加したメモ、リンクなどは残ります。中身を確かめずにフォルダごと削除しないでください。
+- **削除した名前が一つだけ**　片方が実行前からなければ、終了コード0で `remaining` が空でも、今回2件とも片付けたとは確認できません。「未確認」と記録し、実習時に両方を同じ場所へ保存できたか見直します。
+
+### CloudShellのファイルを整理する
 
 出力先を控え損ねた場合は、ホーム直下から今回のRUN_IDに完全一致する結果フォルダだけを探します。特定できなければ削除しません。CloudShellでは結果パスの`cleanup.json`とGuardrails一覧を確認します。自分が今回アップロードした`run_h3_cloudshell.sh`と`least-privilege.json`、表示された一時作業フォルダ`WORK_DIR`、結果フォルダ`RUN_DIR`だけを片付けます。ホーム直下の同名ファイルが最初からあった場合や、所有者・内容・実行IDを確かめられない場合は削除しません。他者のファイルや用途不明の場所も残します。
 
