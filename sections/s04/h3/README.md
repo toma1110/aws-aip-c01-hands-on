@@ -110,18 +110,56 @@ fi
 
 ## 2. CloudShellで実行する
 
-CloudShellでAWS CLIと`jq`が使えることを確認します。ホーム直下にアップロードするのは次の2ファイルだけです。READMEはアップロードしません。`policy/least-privilege.json`はポリシーの雛形で、実行時に`policy.json`が実行ディレクトリへ生成されます。
+すでに実行IDが表示された後に中断した場合は、先に「失敗した場合」で前回の結果と後片付けを確認してください。
 
-- `scripts/run_h3_cloudshell.sh`
-- `policy/least-privilege.json`
+### アップロード前にホームを確認する
 
-GitHubで個別に取得する場合は、[CloudShell実行スクリプト](scripts/run_h3_cloudshell.sh)と[ポリシー雛形](policy/least-privilege.json)をそれぞれ開き、**Download raw file**で保存します。表示されたコードをコピーして保存しないでください。H3専用の`.gitattributes`でスクリプトのLF改行を保ちます。READMEやZIP一式はCloudShellへアップロードしません。
+`us-east-1` のCloudShellでBashを使います。VPC環境のCloudShellではファイルをアップロードできません。「アクション」に「ファイルのアップロード」が見つからない場合は、利用中の環境を確認してください。
 
-アップロード前にホーム直下の同名ファイルを確認します。既に`run_h3_cloudshell.sh`または`least-privilege.json`があれば上書きしません。自分が以前置いたファイルと確認でき、実行中の作業に使われていない場合だけ退避または削除してからアップロードします。所有者や用途が分からない場合は止めてください。次のサブシェルは日付時刻付きの一意な`RUN_ID`を作り、同名の保存先とGuardrailがない場合だけ進みます。
+次のブロックをまとめて貼り付けます。ホームに同じ名前のファイルやフォルダ、リンクがあるかを調べるだけです。
+
+```bash
+(
+  cd -- "$HOME" || exit 1
+  for name in run_h3_cloudshell.sh least-privilege.json; do
+    if [[ -e "$name" || -L "$name" ]]; then
+      printf '停止：%s はすでにあります。上書きしないでください。\n' "$name"
+      exit 1
+    fi
+  done
+  printf '同名のファイルはありません。\n'
+)
+```
+
+| PCで選ぶファイル | CloudShellでの名前 |
+| --- | --- |
+| [実行スクリプト](scripts/run_h3_cloudshell.sh) | `run_h3_cloudshell.sh` |
+| [ポリシーのひな形](policy/least-privilege.json) | `least-privilege.json` |
+
+**アップロードするファイル**　PCで展開した `sections/s04/h3` の `scripts` と `policy` から、それぞれのファイルを選びます。個別に取得する場合は、表のリンク先で「Download raw file」を使います。ファイル名や改行（LF）は変えません。画面のコードをコピーして保存したり、READMEやZIPをアップロードしたりしないでください。
+
+- **「同名のファイルはありません」と出た場合**　表の2点だけを、CloudShellの「アクション」→「ファイルのアップロード」からホーム直下に1点ずつ置きます。上書きの確認が出たらキャンセルします。
+- **「停止」と出た場合**　上書きしません。自分がこの実習で置いた通常のファイルが2点ともそろい、使用中でなければ、再アップロードせず次の照合に進めます。片方しかない場合は、自分のもので使用中でないと確認できたファイルだけを別の場所に保管し、もう一度ホームを確認します。フォルダやリンクがある場合、所有者や用途が分からない場合は、移動や削除をせずに止めます。
+
+### 2ファイルを照合してから実行する
+
+AWS CLIと `jq` を使用します。次のブロックは、最初に2点の中身が配布版と一致するかをSHA-256で確認します。両方が `OK` で構文にも問題がなければ、続けてAWSの操作に進みます。**実行前にアカウント、リージョン、料金、利用上限を確認し、最後の `)` までまとめて貼り付けます。**
 
 ```bash
 (
   set -euo pipefail
+  cd -- "$HOME"
+  for name in run_h3_cloudshell.sh least-privilege.json; do
+    if [[ ! -f "$name" || -L "$name" ]]; then
+      printf '停止：%s がないか、通常のファイルではありません。\n' "$name" >&2
+      exit 1
+    fi
+  done
+  LC_ALL=C sha256sum --check <<'SHA256'
+e6198180cbc9f6e3e0fb9796454f6e99d0d6d532cc0e0ed0760f612a222e349a  run_h3_cloudshell.sh
+754d41ee86239fe401dc087790aaaddb31106c28bc68ee6a1b2362d213f2e210  least-privilege.json
+SHA256
+
   RUN_ID="run-$(date -u +%Y%m%d-%H%M%S)"
   [[ "$RUN_ID" =~ ^[A-Za-z0-9-]+$ ]] || { echo "RUN_IDが不正です。英数字とhyphenだけを使います。" >&2; exit 2; }
   NAME="aip-c01-h3-$RUN_ID"
@@ -129,11 +167,9 @@ GitHubで個別に取得する場合は、[CloudShell実行スクリプト](scri
   SOURCE_POLICY="$HOME/least-privilege.json"
   RUN_DIR="$HOME/$NAME"
 
-  test -f "$SOURCE_SCRIPTS"
-  test -f "$SOURCE_POLICY"
   bash -n "$SOURCE_SCRIPTS"
   jq empty "$SOURCE_POLICY"
-  test ! -e "$RUN_DIR"
+  if [[ -e "$RUN_DIR" || -L "$RUN_DIR" ]]; then echo "同名の保存先があります。削除せず停止します。" >&2; exit 1; fi
   EXISTING_GUARDRAILS="$(aws bedrock list-guardrails --region us-east-1 --output json --no-cli-pager | jq -c --arg name "$NAME" '[.guardrails[] | select(.name == $name) | {id, name}]')"
   if [[ "$EXISTING_GUARDRAILS" != "[]" ]]; then printf "同名Guardrailがあります。削除せず停止します: %s\n" "$EXISTING_GUARDRAILS" >&2; exit 1; fi
   WORK_DIR="$(mktemp -d "$HOME/aip-c01-h3-work-XXXXXX")"
@@ -147,6 +183,8 @@ GitHubで個別に取得する場合は、[CloudShell実行スクリプト](scri
   AWS_REGION=us-east-1 bash scripts/run_h3_cloudshell.sh "$RUN_ID"
 )
 ```
+
+**照合で止まった場合**　`FAILED` や「通常のファイルではありません」と表示されたら、この実行ではまだAWSに問い合わせていません。確認を飛ばしてスクリプトを直接実行せず、資料の版・ファイル名・改行を確認します。自分が置いた未使用のファイルだけを別の場所に保管し、ホームの確認からやり直します。
 
 サブシェル終了後は変数を参照できません。画面に表示された実行IDと実際のパスを控えてください。CloudShellの結果パスはPC上の`.h3-state`とは別です。スクリプトや雛形を編集せず実行します。
 

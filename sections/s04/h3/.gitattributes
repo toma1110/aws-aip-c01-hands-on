@@ -1,1 +1,2 @@
 /scripts/run_h3_cloudshell.sh text eol=lf
+/policy/least-privilege.json text eol=lf
