@@ -2,7 +2,7 @@
 
 ## 第42講の実習を始める方へ
 
-[第42講の資料と同じ版のH4手順書](https://github.com/toma1110/aws-aip-c01-hands-on/blob/7d8ee0e21840ede4f4e3fe9bf12892c430b85552/sections/s06/h4/README.md)を開きます。すでにその版を展開した方は、展開先の `sections/s06/h4` でPythonのバージョン確認から進めてください。
+[第42講の資料と同じ版のH4手順書](https://github.com/toma1110/aws-aip-c01-hands-on/blob/4bfe76a1ba2457635c5c228dff06208a7844fb10/sections/s06/h4/README.md)を開きます。すでにその版を展開した方は、展開先の `sections/s06/h4` でPythonのバージョン確認から進めてください。
 
 Python 3.11以上を使い、合成データで変更を進めるかどうかを判断します。AWSアカウントは不要です。判定の理由を確認したら、手順書に沿って今回の出力先を片付けてください。
 
@@ -64,7 +64,7 @@ H4の点数と判定だけでは原因は分かりません。例えば、検索
 
 ### 1　最後の例でどこまで確かめられたか
 
-H4の2番目と5番目の例を比べてみましょう。[固定データ](https://github.com/toma1110/aws-aip-c01-hands-on/blob/7d8ee0e21840ede4f4e3fe9bf12892c430b85552/sections/s06/h4/datasets/golden-v1.json)から、各ケースの品質点だけを抜き出しました。矢印は、それぞれの例の中での「変更前 → 候補」を表します。
+H4の2番目と5番目の例を比べてみましょう。[固定データ](https://github.com/toma1110/aws-aip-c01-hands-on/blob/4bfe76a1ba2457635c5c228dff06208a7844fb10/sections/s06/h4/datasets/golden-v1.json)から、各ケースの品質点だけを抜き出しました。矢印は、それぞれの例の中での「変更前 → 候補」を表します。
 
 | ケース名 | 2番目の例 | 5番目の例 |
 | --- | --- | --- |
@@ -81,7 +81,7 @@ H4の2番目と5番目の例を比べてみましょう。[固定データ](http
 
 2番目の `average-pass-critical-fail` では、3件の平均品質は0.8233から0.8733に上がります。ただし重大ケースで次の二つに該当し、差し戻しになります。
 
-- 品質点が0.65で[基準の0.9](https://github.com/toma1110/aws-aip-c01-hands-on/blob/7d8ee0e21840ede4f4e3fe9bf12892c430b85552/sections/s06/h4/configs/gate-v1.json)に届いていません。
+- 品質点が0.65で[基準の0.9](https://github.com/toma1110/aws-aip-c01-hands-on/blob/4bfe76a1ba2457635c5c228dff06208a7844fb10/sections/s06/h4/configs/gate-v1.json)に届いていません。
 - 必須検査の結果（`required_check_passed`）が `false` です。
 
 たとえば点数だけが0.95になっても、必須検査が失敗したままなら差し戻しです。反対に、必須検査だけ通っても0.65のままでは進めません。
