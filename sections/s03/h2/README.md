@@ -36,6 +36,8 @@ Strands Agentsは、モデルやツールを組み合わせてエージェント
 
 ## 準備
 
+初めて実行する方は、ここから進めてください。途中でターミナルを閉じた方は、[同じ実習を再開する](#同じ実習を再開する)に進みます。
+
 講義の資料リンクから [H2の配布リポジトリ](https://github.com/toma1110/aws-aip-c01-hands-on) を開き、「Code」からZIPをダウンロードします。ZIPを展開し、展開先の `sections/s03/h2` フォルダへ移動します。READMEと `requirements.txt` があることを確認してからターミナルを開きます。
 
 各シナリオは `.h2-state` 内の合成チケットと監査記録を初期化します。新しく展開したフォルダで次を確認します。既存の環境やデータを使い回さないでください。自分のOSに合うコマンドだけを、1行ずつ実行してください。エラーが出たら次へ進まず、その内容を確認します。
@@ -78,20 +80,45 @@ Ubuntuで `ensurepip is not available` と表示されることがあります�
 python -c "import sys; print(sys.executable)"
 ```
 
-パスに `.venv` が含まれていることを確認してから、同じターミナルで依存パッケージをインストールします。
+表示された Python のフルパスを、再開用に控えます。今回展開した `sections/s03/h2` の中の `.venv` を指していることを確認してください。別の場所ならインストールに進まず、フォルダと仮想環境を確認します。
+
+### パッケージをインストールする
+
+同じターミナルで次の1行を実行します。
 
 ```bash
 python -m pip install -r requirements.txt
+```
+
+### 準備ができたか確かめる
+
+インストールが終わったら、次の2行を順に実行します。
+
+```bash
+python -c "from importlib.metadata import version; print(version('strands-agents'), version('mcp'), version('pytest'))"
 python -m pip check
 ```
 
-依存関係の確認は、`No broken requirements found.` と表示されれば完了です。同じターミナルとフォルダのまま各シナリオ、テスト、後片付けを実行してください。
+1行目で Strands Agents、MCP、pytest の順に `1.51.0 1.29.0 8.4.2`、2行目で `No broken requirements found.` と表示されることを確認します。`pip check` はインストール済みのパッケージ同士の依存関係を調べます。何も入れていない仮想環境でも同じメッセージが出るため、両方の結果を確認してください。
 
-次の1行で、今回の保存先を確認します。表示されたパスを手元に控えてください。保存先はまだ作られません。
+次の1行で、チケットと監査記録の保存先を確認します。初回はパスを控えます。このコマンドではフォルダは作られません。再開時にすでに控えがあれば、そのパスと一致するか確かめます。
 
 ```bash
 python -c "from pathlib import Path; print(Path('.h2-state').resolve())"
 ```
+
+初回はこのまま[5つの出力を比べる](#5つの出力を比べる)に進みます。再開時は下の注意を読んでから、続きの操作を選びます。
+
+## 同じ実習を再開する
+
+前回作った `.venv` を使えるのは、作成が正常に終わり、Python のパスを控えてある場合です。作成途中で止まった場合や、どの環境か特定できない場合は、元のフォルダを残して ZIP を別の場所に展開し、[準備](#準備)から始めます。
+
+1. 控えたパスの `.venv` の直前までが、前回使った `h2` フォルダです。そこでターミナルを開きます。Windows PowerShell で移動する例は `Set-Location -LiteralPath 'D:\学習 資料\aws-aip-c01-hands-on-main\sections\s03\h2'` です。引用符の中は自分の展開先に置き換えてください。
+2. 前回この実習で作った仮想環境を有効にします。Windows PowerShell では `.\.venv\Scripts\Activate.ps1`、macOS・Linux では `source .venv/bin/activate` です。`venv` の作成は繰り返しません。
+3. `python -c "import sys; print(sys.executable)"` の出力を、ドライブ名や親フォルダを含めて控えたパスと照合します。別の場所を指していたら、インストールせずに手順1へ戻ります。
+4. パッケージの導入前や途中で止めた場合は[パッケージのインストール](#パッケージをインストールする)から、インストール済みなら[準備の確認](#準備ができたか確かめる)から進めます。すでにシナリオを実行した方は、保存先 `.h2-state` のパスも照合します。控えがない場合や場所が違う場合は、シナリオも片付けも実行せずに止めてください。
+
+**次のシナリオを実行すると、直前のチケットと監査記録は初期化されます。** 前回の結果を記録してから、続きのシナリオを選んでください。片付けだけが残っている場合は、シナリオを再実行せずに[後片付け](#後片付け)へ進みます。
 
 ## 5つの出力を比べる
 
@@ -181,7 +208,7 @@ python -m pytest -q
 
 ## 想定と異なる場合
 
-1. `ModuleNotFoundError` なら、このREADMEのあるフォルダにいることと、準備で確認したPythonに依存パッケージをインストールできたことを確認します。
+1. `No module named 'approval_demo'` なら、今いるフォルダに `approval_demo` と `requirements.txt` があるか確認します。`No module named 'mcp'` や `PackageNotFoundError` なら、[再開手順](#同じ実習を再開する)で Python のパスが一致した場合だけ、[パッケージのインストール](#パッケージをインストールする)からやり直します。
 2. MCPサーバーが開始しない場合は、Pythonと`mcp`のversionを確認します。標準入出力サーバーはシナリオから起動します。
 3. `H2_STATE_DIR is required`なら、`approval_demo.scenario`経由で実行しているか確認します。
 4. 承認後も更新されない場合は、`ticket_id`、`status`、`reason`、`expected_version`、`request_id`の検証条件を確認します。
@@ -208,7 +235,7 @@ python -m approval_demo.scenario cleanup --state-dir .h2-state
 - `removed` に `tickets.json` と `audit.json` の両方があるか。
 - `remaining` が `[]` になっているか。
 
-エラーになった場合や、削除した2ファイルを確認できない場合は、実習時の場所と直前の記録を見直してください。片付け済みの場合もあるので、記録を作るためにシナリオを実行し直さないでください。`remaining` に名前が残っていたら、削除を進めず中身を確認します。
+エラーになった場合や、削除した2ファイルを確認できない場合は、実習時の場所と直前の記録を見直してください。片付け済みの場合もあるので、記録を作るためにシナリオを実行し直さないでください。`remaining` に名前が残る場合は、その名前を保存先と一緒に控えます。演習が片付けるのは上の2ファイルだけです。ほかのファイルは消さず、フォルダを残して `deactivate` で終了してください。
 
 両方を確認できたら、次の1行目で空のフォルダだけを削除し、2行目で仮想環境の利用を終了します。
 
@@ -216,6 +243,8 @@ python -m approval_demo.scenario cleanup --state-dir .h2-state
 python -c "from pathlib import Path; Path('.h2-state').rmdir()"
 deactivate
 ```
+
+1行目でフォルダが空ではないと表示されたら、手動で削除せず、フォルダを残して `deactivate` で終了します。
 
 仮想環境は残ります。不要であれば、今回新しく作った演習フォルダの中にあることを確認してから、ファイル管理画面で `.venv` だけをごみ箱に移します。AWS側で削除するものはありません。
 
