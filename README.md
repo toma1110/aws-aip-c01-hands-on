@@ -12,7 +12,7 @@ Udemy講座の実習手順と復習用のメモをまとめています。[MIT L
 | --- | --- | --- |
 | 第2章・[第10講 H1 検索と回答の比較](sections/s02/h1/README.md) | AWS CloudShell | 同じ4問で手順書に絞る前後を比較。検索順位が上がっても、回答のすべてに根拠があるか。 |
 | 第3章・[第20講 H2 書き込み前の承認](sections/s03/h2/README.md) | PCでPython 3.10以上 | 承認、拒否、時間切れで、処理は再開したか。チケットは更新されたか。 |
-| 第4章・[第28講 H3 情報保護と権限](https://github.com/toma1110/aws-aip-c01-hands-on/tree/4de1af725719d19eb5644c4f8e4e69bd41062d52/sections/s04/h3) | PCでPython 3.10以上とAWS CloudShell | PCで出力・ログ・ツール引数・検索文書を比較。AWSでは何を保護できるか、どのGuardrailに対する操作を許可する設定か。 |
+| 第4章・[第28講 H3 情報保護と権限](https://github.com/toma1110/aws-aip-c01-hands-on/tree/b638a07f6337d4ca3b63a0c40fd1cdb2d5ebdb37/sections/s04/h3) | PCでPython 3.10以上とAWS CloudShell | PCで出力・ログ・ツール引数・検索文書を比較。AWSでは何を保護できるか、どのGuardrailに対する操作を許可する設定か。 |
 | 第6章・[第42講 H4 更新の判断](https://github.com/toma1110/aws-aip-c01-hands-on/blob/7d8ee0e21840ede4f4e3fe9bf12892c430b85552/sections/s06/h4/README.md) | PCでPython 3.11以上 | 固定データで品質、遅延、費用を比較。平均が改善しても更新を止めるのはどんな場合か。 |
 
 ### 教材の取り方
@@ -37,7 +37,7 @@ cd aws-aip-c01-hands-on
 
 - **第10講**　同じ実行の終了コードと `cleanup.json` の `residual_count` がともに0で、4項目すべてが `absent` かを確認します。`unknown` は未確認です。
 - **第20講**　実習時と片付け時の保存先が一致し、`removed` に `tickets.json` と `audit.json` の両方があり、`remaining` が `[]` かを確認します。
-- **第28講**　CloudShellの `cleanup.json` とGuardrailsの一覧で、今回のGuardrailが残っていないことを確認してから、PCの今回の保存先を片付けます。
+- **第28講**　CloudShellの `cleanup.json` とGuardrailsの一覧で、今回のGuardrailが残っていないことを確認してから、PCの今回の保存先だけを片付けます。`state_dir` がメモと一致し、`removed` に `baseline.json` と `improved.json` がそろい、`remaining` が `[]` で終了コードが0かを確認します。
 - **第42講**　今回の出力先だけを片付けて `remaining` が `[]` かを確認します。変更したファイルや追加したファイルが残ったら、削除を進めずに内容を確認します。
 
 ## 講座の全10章

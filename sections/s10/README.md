@@ -12,8 +12,8 @@
 | --- | --- | --- |
 | [第2章　検索](../s02/h1/README.md)・AWS | 終了コード（　）／残存数（　）／4項目すべてが `absent` か（　） | ＿＿＿＿ |
 | [第3章　承認](../s03/h2/README.md)・PC | 保存先の一致（　）／`removed`（　）／`remaining`（　） | ＿＿＿＿ |
-| [第4章　情報保護](https://github.com/toma1110/aws-aip-c01-hands-on/tree/4de1af725719d19eb5644c4f8e4e69bd41062d52/sections/s04/h3)・AWS | CloudShellの `remaining`（　）／Guardrails一覧に対象があるか（　） | ＿＿＿＿ |
-| 第4章　情報保護・PC | 今回の保存先（　）／同じ保存先の `remaining`（　） | ＿＿＿＿ |
+| [第4章　情報保護](https://github.com/toma1110/aws-aip-c01-hands-on/tree/b638a07f6337d4ca3b63a0c40fd1cdb2d5ebdb37/sections/s04/h3)・AWS | CloudShellの `remaining`（　）／Guardrails一覧に対象があるか（　） | ＿＿＿＿ |
+| 第4章　情報保護・PC | `state_dir`（　）／`removed`（　）／`remaining`（　）／終了コード（　） | ＿＿＿＿ |
 | [第6章　評価](https://github.com/toma1110/aws-aip-c01-hands-on/blob/7d8ee0e21840ede4f4e3fe9bf12892c430b85552/sections/s06/h4/README.md)・PC | 今回の出力先（　）／`remaining`（　） | ＿＿＿＿ |
 
 **記入例**　第4章でCloudShellの `remaining` が `[]` でも、権限不足でGuardrails一覧を開けなければ、AWSの行は「未確認。管理者に一覧の確認を相談」と書きます。PCの結果でこの欄を埋めることはできません。
@@ -23,7 +23,7 @@
 - **第2章**　同じ実行の `H1_RUN_EXIT_CODE` が0、`results/cleanup.json` の `residual_count` が0で、ナレッジベース・ベクトルバケット・文書用バケット・専用ロールの4項目すべてが `absent` かを見ます。文書用バケットの確認で返った404だけでは、権限の問題と区別できません。
 - **第3章**　実習と片付けで同じ場所の `.h2-state` を使い、`removed` に `tickets.json` と `audit.json` の両方があり、`remaining` が `[]` なら「確認済み」です。空のフォルダだけが残っていても、状態ファイルの削除は済んでいます。両方の欄が空の記録だけでは、今回のファイルを消したか分からないので「未確認」です。
 - **第4章・AWS**　CloudShellの結果フォルダにある `cleanup.json` で `remaining` が空かを確認します。同じアカウントのバージニア北部（`us-east-1`）で、`checked_exact_name` と同じ名前がGuardrails一覧にないことも確認します。AWSを使った場合は、この照合を済ませてからPC側を片付けます。
-- **第4章・PC**　例えば `--state-dir .h3-state/trial2` を使った回なら、保存先は `.h3-state/trial2` です。実行時と片付け時の保存先がメモと一致し、その場所の `remaining` が `[]` なら「確認済み」です。
+- **第4章・PC**　`state_dir` が実習時のメモと一致し、`removed` に `baseline.json` と `improved.json` がそろい、`remaining` が `[]` で終了コードが0なら「確認済み」です。保存先が見つからない場合や、削除した名前が一つだけの場合は「未確認」とします。実行時のメモと最初の片付け結果を見直し、別の場所を順に試さないでください。
 - **第6章・PC**　例えば `--output-dir trial2` を使った回なら、出力先は `.h4-state/trial2` です。実行時と同じ作業場所・出力先で片付け、`remaining` が `[]` で `trial2` が消えたかを確認します。
 
 **今回の保存先が `trial2` の場合**　片付けの対象は、第4章では `.h3-state/trial2`、第6章では `.h4-state/trial2` だけです。空になった `trial2` が消えて、親の `.h3-state` や `.h4-state` に前回の結果が残るのは正常です。今回の片付けの続きとして親に `cleanup` を実行しないでください。
