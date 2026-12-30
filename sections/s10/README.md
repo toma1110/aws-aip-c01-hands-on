@@ -14,7 +14,7 @@
 | [第3章　承認](../s03/h2/README.md)・PC | 保存先の一致（　）／`removed`（　）／`remaining`（　） | ＿＿＿＿ |
 | [第4章　情報保護](https://github.com/toma1110/aws-aip-c01-hands-on/tree/4de1af725719d19eb5644c4f8e4e69bd41062d52/sections/s04/h3)・AWS | CloudShellの `remaining`（　）／Guardrails一覧に対象があるか（　） | ＿＿＿＿ |
 | 第4章　情報保護・PC | 今回の保存先（　）／同じ保存先の `remaining`（　） | ＿＿＿＿ |
-| [第6章　評価](https://github.com/toma1110/aws-aip-c01-hands-on/blob/23c8b7242ae9494043c2f8cf6dbd58a1c860019a/sections/s06/h4/README.md)・PC | 今回の出力先（　）／`remaining`（　） | ＿＿＿＿ |
+| [第6章　評価](https://github.com/toma1110/aws-aip-c01-hands-on/blob/7d8ee0e21840ede4f4e3fe9bf12892c430b85552/sections/s06/h4/README.md)・PC | 今回の出力先（　）／`remaining`（　） | ＿＿＿＿ |
 
 **記入例**　第4章でCloudShellの `remaining` が `[]` でも、権限不足でGuardrails一覧を開けなければ、AWSの行は「未確認。管理者に一覧の確認を相談」と書きます。PCの結果でこの欄を埋めることはできません。
 
