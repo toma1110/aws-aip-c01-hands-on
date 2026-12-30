@@ -53,7 +53,7 @@ cd aws-aip-c01-hands-on
 | 第7章 | [試験で迷いやすい比較30選と復習先](sections/s07/README.md) |
 | 第8章 | Domain別の知識定着問題100問・[迷った一問の復習メモ](sections/s08/README.md) |
 | 第9章 | [模擬試験2回の時間配分と復習メモ](sections/s09/README.md) |
-| 第10章 | おわりに・[実習の片付け記録を見直す](sections/s10/README.md) |
+| 第10章 | [第57講　実習の片付け記録を見直す](sections/s10/README.md)・[第58講　次の復習を一つ決める（2分）](sections/s10/README.md#第58講次の復習を一つ決める) |
 
 各実習の後片付けは実習直後に済ませてください。第10章では、記録を見直し、AWSリソースなどが残っていないか再確認します。
 
