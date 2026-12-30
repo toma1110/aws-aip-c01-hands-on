@@ -1,1 +1,3 @@
 scripts/run_h1_cloudshell.sh text eol=lf
+sample/documents.json text eol=lf
+sample/queries.json text eol=lf

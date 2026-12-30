@@ -56,17 +56,60 @@ aws bedrock get-inference-profile --inference-profile-identifier us.amazon.nova-
 | [`sample/queries.json`](sample/queries.json) | 4問、正解文書ID、回答に必要な語 |
 | [`scripts/run_h1_cloudshell.sh`](scripts/run_h1_cloudshell.sh) | リソースの作成、取り込み、検索、回答生成、評価、後片付けを行うスクリプト |
 
-上のリンクから各ファイルを開き、GitHubの「Download raw file」で保存します。CloudShellの「アクション」→「ファイルのアップロード」で、3ファイルを1つずつアップロードします。
+#### アップロード前に同名のファイルを確認する
 
-WindowsでGitから取得したスクリプトを使う場合は、改行コードをLFにします。`$'\r': command not found`、`bad interpreter`、または `invalid option name` がCloudShellで出た場合は、上の表の `scripts/run_h1_cloudshell.sh` を開き、GitHubの「Download raw file」で取り直してCloudShellへ再アップロードしてください。次のコマンドでホーム直下にあることを確認します。
+CloudShellで次のコマンドを実行します。ホームにあるものは変更しません。
 
 ```bash
-ls -l ~/run_h1_cloudshell.sh ~/documents.json ~/queries.json
+(
+  cd -- "$HOME" || exit 1
+  for name in run_h1_cloudshell.sh documents.json queries.json; do
+    if [[ -e "$name" || -L "$name" ]]; then
+      printf '停止：%s はすでにあります。上書きしないでください。\n' "$name"
+      exit 1
+    fi
+  done
+  printf '同名のファイルはありません。\n'
+)
 ```
+
+- **「同名のファイルはありません」と出た場合**　PCに空のフォルダを用意し、上の表から3点を開いて、各ページの「Download raw file」で保存します。名前と改行（LF）は変えません。CloudShellの「アクション」→「ファイルのアップロード」で1点ずつアップロードします。上書きの確認が出たらキャンセルします。
+- **「停止」と出た場合**　アップロードしません。自分がこの実習のために置いた通常のファイルが3点ともそろっている場合は、次の照合に進めます。一部だけがある場合や、フォルダ・リンクがある場合、用途が分からない場合は、削除や移動をせずに止めてください。自分のファイルと確認でき、もう使っていないものだけを別の場所に保管してから、もう一度同名の確認をします。
+
+#### 実行前に3点の中身を照合する
+
+文書と質問はどちらも4件なので、件数だけでは取り違えを見落とします。次のブロックを最後の `SHA256` の行までまとめてCloudShellに貼り付けます。実習に使う3点が講義で検証したファイルと一致するか、SHA-256で確認できます。
+
+```bash
+(
+  cd -- "$HOME" || exit 1
+  for name in run_h1_cloudshell.sh documents.json queries.json; do
+    if [[ ! -f "$name" || -L "$name" ]]; then
+      printf '停止：%s がないか、通常のファイルではありません。\n' "$name"
+      exit 1
+    fi
+  done
+  LC_ALL=C sha256sum --check <<'SHA256'
+97a5ff31a56edd2eda3613d79c3049f82109e93cc6437afc0d7015128cda0b96  run_h1_cloudshell.sh
+f6cf86e350bbd520da40b768a085d824ce96bfde103f538b90476320ccd9c238  documents.json
+e4e91629f867104f4190efc869718eca2fedd6be1e384a9a91c5a69e7ad580b0  queries.json
+SHA256
+)
+```
+
+**次の3行がそろったときだけ手順3へ進みます。**
+
+```text
+run_h1_cloudshell.sh: OK
+documents.json: OK
+queries.json: OK
+```
+
+`FAILED`、不足、エラーがあれば実習を実行しません。PCでファイル名に `(1)` が付いていないか、別のデータを選んでいないかを確認します。Windowsで改行がCRLFに変わった場合も一致しません。シェルで `$'\r': command not found`、`bad interpreter`、`invalid option name` が出た場合も改行を確認します。上の表から「Download raw file」で新しいフォルダに取り直し、同名の確認からやり直してください。
 
 ### 3. 実習を実行する
 
-**再実行の前に**　同じ実行IDは再利用しません。作業フォルダが既にあるとスクリプトは停止します。前回の後片付け結果が `unknown`（不明）だった場合や、途中で止まった場合は、先に「後片付けを確認する」の手順で状態を確かめてください。
+**再実行の前に**　同じ実行IDは再利用しません。作業フォルダが既にあるとスクリプトは停止します。ファイルが3点とも一致しても、前回の後片付けが済んだかは分かりません。途中で止まった場合や、結果が `unknown`（不明）または `residual`（残存）だった場合は、先に「後片付けを確認する」で前回の実行IDを照合してください。状態が分かるまで新しい実習を始めません。
 
 次のコマンドを1回実行します。実行IDは省略するとUTC時刻から自動で決まります。指定する場合は第3引数に、小文字の英数字とハイフンで1～24文字の未使用IDを渡します。
 
