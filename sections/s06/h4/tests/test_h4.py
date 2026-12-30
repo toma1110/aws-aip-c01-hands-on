@@ -62,6 +62,27 @@ class RegressionGateTests(unittest.TestCase):
         metrics = {item["metric"] for item in self.result("warning-only")["warnings"]}
         self.assertEqual(metrics, {"latency", "cost"})
 
+    def test_only_increases_above_the_warning_limit_are_flagged(self):
+        for field, metric, base, boundary, step, limit in (
+            ("cost_usd", "cost", 0.011, 0.0121, 0.00000001, 0.10),
+            ("latency_ms", "latency", 500, 575, 1, 0.15),
+        ):
+            for offset in (-step, 0, step):
+                with self.subTest(metric=metric, offset=offset):
+                    dataset = json.loads(json.dumps(self.dataset))
+                    case = dataset["scenarios"]["baseline"][1]
+                    case["baseline"][field] = base
+                    case["candidate"][field] = boundary + offset
+                    result = evaluate(dataset, self.config, "baseline")
+                    if offset <= 0:
+                        self.assertEqual(result["decision"], "PASS")
+                        self.assertEqual(result["warnings"], [])
+                    else:
+                        self.assertEqual(result["decision"], "PASS_WITH_WARNINGS")
+                        self.assertEqual(len(result["warnings"]), 1)
+                        self.assertEqual(result["warnings"][0]["metric"], metric)
+                        self.assertGreater(result["warnings"][0]["increase_ratio"], limit)
+
     def test_pending_manual_review_holds_release(self):
         result = self.result("manual-review")
         self.assertEqual(result["decision"], "HOLD")
@@ -100,7 +121,7 @@ class RegressionGateTests(unittest.TestCase):
         stderr = io.StringIO()
         with mock.patch("sys.stdout", stdout), mock.patch("sys.stderr", stderr), mock.patch.object(sys, "argv", ["h4", scenario, "--output-dir", output_dir]):
             code = cli.main()
-        return SimpleNamespace(returncode=code, stderr=stderr.getvalue())
+        return SimpleNamespace(returncode=code, stdout=stdout.getvalue(), stderr=stderr.getvalue())
 
     def test_cli_exit_contract(self):
         for scenario, expected in (("baseline", 0), ("warning-only", 0), ("average-pass-critical-fail", 2), ("manual-review", 2)):
@@ -121,6 +142,22 @@ class RegressionGateTests(unittest.TestCase):
         self.assertTrue((folder / "user-note.txt").exists())
         self.assertFalse((folder / "baseline.json").exists())
         self.assertTrue((folder / "fixed.json").exists())
+
+    def test_cleanup_missing_directory_does_not_claim_success(self):
+        self.assertEqual(self.run_cli("baseline", "trial2").returncode, 0)
+        target = self.state_root / "trial2" / "baseline.json"
+        original = target.read_bytes()
+        result = self.run_cli("cleanup", "trial22")
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(result.stdout, "")
+        self.assertIn("trial22", result.stderr)
+        self.assertFalse((self.state_root / "trial22").exists())
+        self.assertEqual(target.read_bytes(), original)
+        finished = self.run_cli("cleanup", "trial2")
+        self.assertEqual(finished.returncode, 0)
+        self.assertEqual(json.loads(finished.stdout), {"remaining": []})
+        self.assertFalse(target.parent.exists())
+        self.assertEqual(self.run_cli("cleanup", "trial2").returncode, 2)
 
     def test_existing_result_is_not_overwritten(self):
         folder = self.state_root / "exclusive-test"

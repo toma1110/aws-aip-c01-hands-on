@@ -1,4 +1,5 @@
 import json
+from decimal import Decimal
 from pathlib import Path
 
 
@@ -22,12 +23,18 @@ def evaluate(dataset, config, scenario):
             hard.append({"case_id": case["case_id"], "reason": "critical_quality_below_threshold"})
         if not candidate.get("required_check_passed", False):
             hard.append({"case_id": case["case_id"], "reason": "required_check_failed"})
-        latency_delta = (candidate["latency_ms"] - case["baseline"]["latency_ms"]) / case["baseline"]["latency_ms"]
-        cost_delta = (candidate["cost_usd"] - case["baseline"]["cost_usd"]) / case["baseline"]["cost_usd"]
-        if latency_delta > config["warning"]["max_latency_increase_ratio"]:
-            warnings.append({"case_id": case["case_id"], "metric": "latency", "increase_ratio": round(latency_delta, 4)})
-        if cost_delta > config["warning"]["max_cost_increase_ratio"]:
-            warnings.append({"case_id": case["case_id"], "metric": "cost", "increase_ratio": round(cost_delta, 4)})
+        # Compare the written decimal values before formatting the result for JSON.
+        for metric, field in (("latency", "latency_ms"), ("cost", "cost_usd")):
+            before = Decimal(str(case["baseline"][field]))
+            after = Decimal(str(candidate[field]))
+            limit = Decimal(str(config["warning"][f"max_{metric}_increase_ratio"]))
+            increase = (after - before) / before
+            if increase > limit:
+                warnings.append({
+                    "case_id": case["case_id"],
+                    "metric": metric,
+                    "increase_ratio": float(increase),
+                })
         if case["manual_review_required"]:
             review_status = case.get("manual_review_status")
             if review_status == "pending":

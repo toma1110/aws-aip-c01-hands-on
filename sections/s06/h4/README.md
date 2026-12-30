@@ -1,54 +1,67 @@
-# EvaluationからRegression Gateを作る
+# H4　評価結果から更新の合格基準を作る
 
-## この演習でできるようになること
+平均点が上がった変更を、そのまま採用してよいでしょうか。第42講では、同じ評価基準を5つの例に適用し、採用・差し戻し・保留の理由を説明します。変更前の要件を満たしているか確かめる仕組みを、ここでは **Regression Gate** と呼びます。
 
-生成AIの変更を平均値だけで承認すると、少数でも重大な失敗を見逃します。この演習では、版を固定した合成golden datasetを使い、品質・遅延・コストを比較しながら、重大ケース、警告、人手確認を分けて扱うRegression Gateを作ります。
+使うのは、期待する結果と重要度をあらかじめ決めた問題集（golden dataset）です。入力と採点値は演習用の固定データです。モデルやAWS APIは呼び出しません。実際の顧客情報や認証情報、業務用のプロンプトは入力しないでください。
 
-- **golden dataset**: 期待する結果と重要度をあらかじめ決め、変更前後を同じ条件で比べる問題集です。
-- **固定テストデータ**: 演習を何度実行しても同じ結果になる、合成した入力と採点値の一式です。
-- **Regression Gate**: 変更後も以前の要件を満たすか調べ、公開を進めるか止めるか決める関門です。
+## 講義資料と同じ版を用意する
 
-実モデルやAWS APIは呼びません。評価値は学習用の決定的な固定テストデータで、モデル品質の実測値ではありません。実在人物の情報、本番用プロンプト、認証情報、秘密情報は入力しないでください。
+**動画冒頭の40桁は収録時の例です。** 今回は第42講の資料「H4」から開いたページのURLを使います。判定の境界と片付けの確認方法を改訂しました。動画の5例の結果と操作は同じです。
 
-## 配布版を取得して実行場所へ移動
+1. 資料のURLの `/blob/` と `/sections/` の間にある40桁の英数字をコピーします。
+2. `https://github.com/toma1110/aws-aip-c01-hands-on/archive/40桁の英数字.zip` の「40桁の英数字」だけを置き換えて開きます。ダウンロードしたZIPを新しい場所に展開します。途中から再開する方は、実習に使った版と場所を確認します。
+3. 展開したフォルダの中で `sections` が見える場所から、次のコマンドを実行します。自分の環境に合う方だけを使ってください。必要なのは **Python 3.11以上** です。展開後は追加のパッケージもネット接続も不要です。
 
-1. 講義資料リンクのURLにある`/blob/<40桁の英数字>/`を確認します。この40桁が教材の版を示します。
-2. URLを `https://github.com/toma1110/aws-aip-c01-hands-on/archive/40桁の英数字.zip` の形にして開きます。山括弧`<>`は付けず、40桁の部分だけを置き換えます。その版のリポジトリ全体をZIPで取得して展開します。以降はネット接続なしで進められます。
-3. 展開したリポジトリのルートで、`cd sections/s06/h4`を実行します。ここに`README.md`、`h4`、`datasets`、`configs`、`tests`があることを確認します。
-4. Python 3.11以降を確認します。
-
-PowerShell:
+**PowerShell**
 
 ```powershell
+cd sections/s06/h4
 python --version
 Get-Location
 Get-ChildItem
+Test-Path .h4-state
 ```
 
-macOS / Linux:
+**macOS・Linux**
 
 ```bash
+cd sections/s06/h4
 python3 --version
 pwd
 ls
+if [ -e .h4-state ] || [ -L .h4-state ]; then echo "あり"; else echo "なし"; fi
 ```
 
-`Python 3.11`以上が表示されることを確認します。`h4`、`datasets`、`configs`、`tests`が見えない場合は、まだ演習ディレクトリにいません。そこへ移動してから実行します。追加package、AWS account、network接続は不要です。`PYTHONPATH`の変更も不要です。
+`README.md`、`h4`、`datasets`、`configs`、`tests` が見えることを確認し、今いるフォルダのパスを控えます。見つからなければ、先に移動先を確認してください。
 
-## Gateの判断
+### 保存先を一つ選ぶ
 
-- **hard gate**: 重大ケースの品質が0.9未満、必須検査の失敗、または人手確認が却下・欠落・不正なら、平均値が改善しても`ROLLBACK`します。
-- **警告**: 遅延が15%を超えて増えたとき、または費用が10%を超えて増えたときに表示します。それだけでは`ROLLBACK`しません。
-- **人手確認**: 人手確認が`pending`で、重大な失敗がないときだけ`HOLD`します。
-- すべてを満たせば`PASS`、警告だけなら`PASS_WITH_WARNINGS`です。
+| 最後の行の結果 | 使う手順 | 今回の保存先 |
+| --- | --- | --- |
+| `False` または「なし」 | A　初めて使う | `.h4-state` |
+| `True` または「あり」 | B　前回の結果を残す | `.h4-state/trial2` など、未使用の場所 |
 
-`datasets/golden-v1.json`と`configs/gate-v1.json`は同じ版として扱います。評価対象を変えたときはdataset versionを上げ、旧版との比較可能性を保ちます。
+**Bの場合**は、PowerShellなら `Test-Path .h4-state/trial2`、macOS・Linuxなら `ls -la .h4-state` で、`trial2` がまだないことを確認します。すでにある場合は、実行・確認・片付けのすべてで `trial2` を `trial3` などの未使用名に置き換えます。保存先には通常のフォルダを使います。リンクやフォルダ以外のものがあれば、そこで止めてください。
 
-## 実行する5つのscenario
+選んだ保存先を作業場所と一緒にメモします。**手順AとBのうち、実行するのは選んだ片方だけです。**
 
-各scenarioは同じ初期固定テストデータから独立して計算されます。前の実行結果は次の判定に影響しません。1つずつ実行し、JSONの`decision`、`hard_failures`、`warnings`、`manual_review_pending`を読んでから次へ進みます。
+## 予測と基準の確認（3分＋4分）
 
-PowerShellでは、各コマンドの直後に`$LASTEXITCODE`を確認してください。
+まず、平均点が上がっても更新を止めたい例を一つ考えます。次に [設定](configs/gate-v1.json) と [固定データ](datasets/golden-v1.json) の `dataset_version` が同じことを確認し、次の順で条件を読みます。
+
+1. **差し戻し**　重大ケースの品質が0.9未満、必須検査の失敗、人手確認が必要なケースでの却下・確認状態の欠落・不正のどれかがあると、平均点にかかわらず `ROLLBACK` です。
+2. **保留**　差し戻しの条件がなく、人手確認が `pending` なら `HOLD` です。
+3. **警告**　変更前より遅延が15％を超えて増えた場合、または費用が10％を超えて増えた場合に警告します。ちょうど15％、10％の増加はそれぞれ警告の対象外です。警告だけなら `PASS_WITH_WARNINGS`、警告もなければ `PASS` です。
+
+## 選んだ保存先で5例を試す（6分）
+
+1例ずつ実行し、直後の終了コードと、今回画面に出たJSONの `decision` をメモします。`hard_failures` は重大な失敗、`manual_review_pending` は人の確認待ち、`warnings` は警告です。5例は独立しており、前の結果は次の判定に影響しません。
+
+**終了コード2だけで差し戻しと決めないでください。** 保留でも入力の誤りでも2が返ります。判定のJSONが出なかったら、古いファイルを今回の結果として使わず、エラーと保存先を確認します。終了コード1で既存の結果を保護したと表示されたら、上書きせず未使用の保存先を選び直します。
+
+### 手順A　既定の保存先
+
+**PowerShell**
 
 ```powershell
 python -B -m h4.cli baseline
@@ -63,7 +76,7 @@ python -B -m h4.cli fixed
 $LASTEXITCODE
 ```
 
-macOS / Linuxでは、各コマンドの直後に`echo $?`を実行します。
+**macOS・Linux**
 
 ```bash
 python3 -B -m h4.cli baseline
@@ -78,79 +91,112 @@ python3 -B -m h4.cli fixed
 echo $?
 ```
 
-各scenarioの結果は`.h4-state/<scenario>.json`に保存されます。
+結果は `.h4-state` の直下です。たとえば最初の結果を読み直すには、PowerShellで `Get-Content .h4-state/baseline.json`、macOS・Linuxで `cat .h4-state/baseline.json` を実行します。
 
-| scenario | `decision` | 終了コード | 確認点 |
+### 手順B　前回の結果を残す
+
+**PowerShell**
+
+```powershell
+python -B -m h4.cli baseline --output-dir trial2
+$LASTEXITCODE
+python -B -m h4.cli average-pass-critical-fail --output-dir trial2
+$LASTEXITCODE
+python -B -m h4.cli warning-only --output-dir trial2
+$LASTEXITCODE
+python -B -m h4.cli manual-review --output-dir trial2
+$LASTEXITCODE
+python -B -m h4.cli fixed --output-dir trial2
+$LASTEXITCODE
+```
+
+**macOS・Linux**
+
+```bash
+python3 -B -m h4.cli baseline --output-dir trial2
+echo $?
+python3 -B -m h4.cli average-pass-critical-fail --output-dir trial2
+echo $?
+python3 -B -m h4.cli warning-only --output-dir trial2
+echo $?
+python3 -B -m h4.cli manual-review --output-dir trial2
+echo $?
+python3 -B -m h4.cli fixed --output-dir trial2
+echo $?
+```
+
+結果は `.h4-state/trial2` の中です。最初の結果は、PowerShellで `Get-Content .h4-state/trial2/baseline.json`、macOS・Linuxで `cat .h4-state/trial2/baseline.json` として読み直せます。
+
+## 結果から次の行動を決める（5分）
+
+終了コードが同じ2例でも、次に取る行動は同じでしょうか。自分のメモと出力を照らし合わせてから、下の表を確認します。
+
+<details>
+<summary>判定と理由を確認する</summary>
+
+| シナリオ | decision | 終了コード | 何を確かめるか |
 | --- | --- | ---: | --- |
 | `baseline` | `PASS` | 0 | 現行版が基準を満たす |
-| `average-pass-critical-fail` | `ROLLBACK` | 2 | 平均品質が改善しても重大caseが失敗する |
-| `warning-only` | `PASS_WITH_WARNINGS` | 0 | 遅延・コスト警告がありhard failureはない |
-| `manual-review` | `HOLD` | 2 | 人手確認がpending |
-| `fixed` | `PASS` | 0 | hard failure、警告、未確認がない |
+| `average-pass-critical-fail` | `ROLLBACK` | 2 | 平均点が改善しても重大ケースに失敗があり、差し戻す |
+| `warning-only` | `PASS_WITH_WARNINGS` | 0 | 遅延と費用が増えた理由を調べ、許容できるかを判断する |
+| `manual-review` | `HOLD` | 2 | 人の確認が済むまで更新を保留する |
+| `fixed` | `PASS` | 0 | 重大な失敗、警告、確認待ちがない |
 
-`PASS`と`PASS_WITH_WARNINGS`は終了コード0、`ROLLBACK`と`HOLD`は2です。CLIがパス不正などのusage errorを返す場合は終了コード2となるため、終了コードだけで判定せず、JSONの`decision`を必ず確認します。CIではCLI終了コードを使って配備処理を止められます。`hard_failures`、`warnings`、`manual_review_pending`を記録ファイルとして保存し、ロールバック対象の変更versionとdataset/config versionも記録します。
+第43講に進む前に、2番目と5番目の例の `case_id` と変更前の品質点を見比べてください。同じ問題の修正前後として比較できるか、判断の根拠をメモしておきましょう。
 
-## 21分の活動
+</details>
 
-1. **予測（3分）**: `average-pass-critical-fail`で平均値だけを見て公開できるか考えます。
-2. **閾値確認（4分）**: `configs/gate-v1.json`の閾値を読みます。重大ケース品質0.9未満はhard gate、遅延増加15%超と費用増加10%超は警告です。
-3. **実行と観察（6分）**: 上の5 scenarioを順に実行し、各JSONと終了コードを確認します。
-4. **判断（5分）**: 平均改善でもロールバックする理由、警告だけなら進める理由、人手確認で止まる理由をJSONから説明します。
-5. **cleanup（3分）**: 結果を読み終えてから、次の片付け手順を実行します。
+## 今回の保存先だけを片付ける（3分）
 
-## 結果を確認した後の片付け
+メモした作業場所・保存先に今回の結果があることを確認します。場所が違う、または特定できないときは削除せずに止めてください。**手順Bで実行した方は、手順Aの片付けを実行しません。**
 
-cleanupはscenarioを実行したときと同じ作業ディレクトリ、同じ`--output-dir`指定で実行します。既定の出力先なら引数なしです。
+### 手順Aの片付け
 
-PowerShell:
+**PowerShell**
 
 ```powershell
 python -B -m h4.cli cleanup
 $LASTEXITCODE
+Test-Path .h4-state
 ```
 
-macOS / Linux:
+**macOS・Linux**
 
 ```bash
 python3 -B -m h4.cli cleanup
 echo $?
+if [ -e .h4-state ] || [ -L .h4-state ]; then echo "残っています"; else echo "見つかりません"; fi
 ```
 
-`remaining: []`を確認します。片付けの際は、現在のデータと設定で計算し直した結果とファイルの内容を比べます。データや設定の版を変えた場合、以前の正しい結果も一致せず残ることがあります。元の版と保存内容を確かめ、必要なファイルはそのまま保管してください。cleanupは既知の5つのscenario結果のうち未改変のファイルだけを削除します。自分で追加したファイルやフォルダ、変更したファイル、リンクは残して`remaining`に表示します。既知ファイルがすべて片付き、出力先が空になった場合だけ、その出力先ディレクトリも削除されます。出力先を独自に指定した場合は、cleanupにも同じ指定を渡してください。
+### 手順Bの片付け
 
-`--output-dir`には、相対名なら`.h4-state`内の場所を指定できます。親ディレクトリ、演習ルート外、リンクなどの不正なパスはusage error（終了コード2）になります。既存ファイルがあれば上書きせず終了コード1で止まります。既存の結果を守るため、内容を確認してから実行先を選んでください。
-
-## テストと別の出力先での再実行
-
-PowerShell:
+**PowerShell**
 
 ```powershell
-python -B -m unittest discover -s tests -v
-python -B -m h4.cli baseline --output-dir trial2
-$LASTEXITCODE
 python -B -m h4.cli cleanup --output-dir trial2
 $LASTEXITCODE
+Test-Path .h4-state/trial2
 ```
 
-macOS / Linux:
+**macOS・Linux**
 
 ```bash
-python3 -B -m unittest discover -s tests -v
-python3 -B -m h4.cli baseline --output-dir trial2
-echo $?
 python3 -B -m h4.cli cleanup --output-dir trial2
 echo $?
+if [ -e .h4-state/trial2 ] || [ -L .h4-state/trial2 ]; then echo "残っています"; else echo "見つかりません"; fi
 ```
 
-結果を確認した後にだけcleanupを実行し、`remaining: []`を確認します。
+### 片付け後の確認
 
-## 想定と異なる場合
+- 終了コードが0、`remaining` が `[]`、今回の保存先の確認結果が `False` または「見つかりません」の3点を確認します。手順Bでは親の `.h4-state` が残るのが正常です。前の結果を消さないよう、追加の片付けは行いません。
+- 指定した保存先が最初から見つからない場合は、終了コード2で止まります。名前の打ち間違いと、すでに片付けた場合の両方が考えられます。実行時のメモに戻って確認してください。
+- `cleanup` は、現在のデータと設定で計算し直した結果と一致する、既知の5例のファイルだけを削除します。`remaining` に名前があれば、編集済みの結果、別のファイル、フォルダやリンクが残っています。一括で削除せず、残った名前と内容を確認してください。
 
-- `dataset_version mismatch`: datasetとconfigを同じ版へ戻します。都合よく閾値を下げません。
-- 平均値が同じなのに結果が違う: `critical`と`required_check_passed`を確認します。
-- 遅延・コストだけ悪化した: 警告の根拠を確認し、許容するなら人間が変更理由を記録します。
-- 人手確認が残る: reviewerが対象caseを確認し、固定テストデータの`manual_review_status`を`approved`または`rejected`として新しいversionに記録します。
-- cleanup後に`remaining`がある: 表示された項目は保護されて残っています。内容を確認してから必要なものだけ個別に扱います。
+## 自動テストと実務での利用
+
+このフォルダで PowerShell は `python -B -m unittest discover -s tests -v`、macOS・Linux は `python3 -B -m unittest discover -s tests -v` を実行できます。テストは一時フォルダを使います。
+
+実務では、変更の版、テストデータと設定の版、判定とその根拠を残します。`dataset_version mismatch` が出たら、データと設定の対応を確認します。評価対象を変える場合は版を更新し、結果に合わせて基準を緩めないようにします。配備の自動化では、終了コードと判定を使い、差し戻しや保留、実行エラーのときは配備を止めます。
 
 ## AWSとの関係
 

@@ -53,7 +53,11 @@ def main():
     except ValueError as exc:
         parser.error(str(exc))
     if args.scenario == "cleanup":
-        result = cleanup(output_dir)
+        try:
+            result = cleanup(output_dir)
+        except FileNotFoundError:
+            print(f"保存先が見つかりません: {output_dir}。実行時の保存先と片付けの記録を確認してください。", file=sys.stderr)
+            return 2
     else:
         result = evaluate(load_json(ROOT / "datasets/golden-v1.json"), load_json(ROOT / "configs/gate-v1.json"), args.scenario)
         try:
@@ -78,7 +82,7 @@ def cleanup(output_dir):
     try:
         info = output_dir.lstat()
     except FileNotFoundError:
-        return {"remaining": []}
+        raise
     except OSError:
         return {"remaining": [str(output_dir)]}
     if (stat.S_ISLNK(info.st_mode) or getattr(info, "st_file_attributes", 0) & 0x400
