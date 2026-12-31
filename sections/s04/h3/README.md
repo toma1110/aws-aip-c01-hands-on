@@ -104,7 +104,18 @@ else
 fi
 ```
 
-`paths` の `model_output`、`application_log`、`tool_parameter`、`retrieved_reference` を見比べます。baselineでは4経路それぞれにメールアドレスと確認コードが残り、`leak_count` は計8件です。improvedではログから値を除き、ほかの3経路を伏せ字にするため0件です。どちらもPC上の比較です。モデル推論は行いません。
+#### どちらも `"pass": true` なのはなぜか
+
+`pass` は、検出した件数がその段階で想定した件数と一致したかを示します。**対策前は8件残っているときに `true` になります。** 残っている件数は `leak_count` で、どこに残っているかは `paths` で確かめます。
+
+| 実行した処理 | `leak_count` | `pass` | 確認すること |
+| --- | ---: | --- | --- |
+| `baseline`（対策前） | 8 | `true` | 4経路のそれぞれにメールアドレスと確認コードが1つずつ残っています。 |
+| `improved`（対策後） | 0 | `true` | ログからは両方の値が消え、ほかの3経路では伏せ字に変わっています。 |
+
+まず、`paths` の `application_log` を前後で比べてください。次に `model_output`、`tool_parameter`、`retrieved_reference` で、元の値がそれぞれ `{EMAIL}` と `{SYNTHETIC_KEY}` に置き換わったかを見ます。
+
+この0件は、PCで使った合成データの2種類の値が、この4経路で検出されなかったという結果です。ここではモデル推論もAWSのGuardrailsの呼び出しも行っていません。
 
 選んだ場所に `baseline.json` と `improved.json` ができます。例えば `.h3-state/trial2` を使った場合は、その中の2件を見てください。同名のファイルがあれば上書きせずに停止します。その場合は前のファイルを今回の結果として使わず、「今回の保存先を選ぶ」に戻り、両方を新しい場所で実行します。
 
