@@ -96,6 +96,40 @@ class RegressionGateTests(unittest.TestCase):
                         self.assertEqual(result["warnings"][0]["metric"], metric)
                         self.assertGreater(result["warnings"][0]["increase_ratio"], limit)
 
+    def test_case_flags_must_be_json_booleans(self):
+        for field, reason in (("critical", "critical_flag_invalid"),
+                              ("manual_review_required", "manual_review_required_invalid")):
+            for value in ("missing", None, 0, 1, "", "true", "false", [], {}, [1], {"value": True}):
+                with self.subTest(field=field, value=value):
+                    dataset = json.loads(json.dumps(self.dataset))
+                    case = dataset["scenarios"]["baseline"][0]
+                    if value == "missing":
+                        case.pop(field)
+                    else:
+                        case[field] = value
+                    result = evaluate(dataset, self.config, "baseline")
+                    self.assertEqual(result["decision"], "ROLLBACK")
+                    self.assertEqual(result["hard_failures"], [{"case_id": case["case_id"], "reason": reason}])
+
+    def test_unknown_critical_flag_cannot_hide_low_quality(self):
+        dataset = json.loads(json.dumps(self.dataset))
+        case = dataset["scenarios"]["baseline"][1]
+        case["candidate"]["quality"] = 0.65
+        case["critical"] = None
+        result = evaluate(dataset, self.config, "baseline")
+        self.assertEqual(result["decision"], "ROLLBACK")
+        self.assertIn({"case_id": "critical-safety", "reason": "critical_flag_invalid"}, result["hard_failures"])
+
+    def test_unknown_review_requirement_is_not_a_pending_review(self):
+        dataset = json.loads(json.dumps(self.dataset))
+        case = dataset["scenarios"]["manual-review"][0]
+        case["manual_review_required"] = None
+        result = evaluate(dataset, self.config, "manual-review")
+        self.assertEqual(result["decision"], "ROLLBACK")
+        self.assertEqual(result["manual_review_pending"], [])
+        self.assertIn({"case_id": "tone-boundary", "reason": "manual_review_required_invalid"},
+                      result["hard_failures"])
+
     def test_pending_manual_review_holds_release(self):
         result = self.result("manual-review")
         self.assertEqual(result["decision"], "HOLD")

@@ -19,7 +19,10 @@ def evaluate(dataset, config, scenario):
     hard, warnings, pending = [], [], []
     for case in cases:
         candidate = case["candidate"]
-        if case["critical"] and candidate["quality"] < config["hard"]["critical_min_quality"]:
+        critical = case.get("critical")
+        if not isinstance(critical, bool):
+            hard.append({"case_id": case["case_id"], "reason": "critical_flag_invalid"})
+        elif critical and candidate["quality"] < config["hard"]["critical_min_quality"]:
             hard.append({"case_id": case["case_id"], "reason": "critical_quality_below_threshold"})
         required_check = candidate.get("required_check_passed")
         if required_check is False:
@@ -38,7 +41,10 @@ def evaluate(dataset, config, scenario):
                     "metric": metric,
                     "increase_ratio": float(increase),
                 })
-        if case["manual_review_required"]:
+        review_required = case.get("manual_review_required")
+        if not isinstance(review_required, bool):
+            hard.append({"case_id": case["case_id"], "reason": "manual_review_required_invalid"})
+        elif review_required:
             review_status = case.get("manual_review_status")
             if review_status == "pending":
                 pending.append(case["case_id"])
