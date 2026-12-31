@@ -165,6 +165,101 @@ class RegressionGateTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "dataset_version mismatch"):
             evaluate(self.dataset, config, "baseline")
 
+    def test_version_identifiers_must_be_present_nonblank_and_unpadded(self):
+        for source, key, values, path in (
+            ("dataset", "dataset_version", ("missing", None, True, 1, "", "   ", " golden-v1", "golden-v1 "), "dataset.dataset_version"),
+            ("config", "dataset_version", ("missing", None, True, 1, "", "   ", "golden-v1 "), "config.dataset_version"),
+            ("config", "config_version", ("missing", None, True, "", "   ", " gate-v1"), "config.config_version"),
+        ):
+            for value in values:
+                dataset = copy.deepcopy(self.dataset)
+                config = copy.deepcopy(self.config)
+                target = dataset if source == "dataset" else config
+                if value == "missing":
+                    target.pop(key, None)
+                else:
+                    target[key] = value
+                with self.subTest(path=path, value=value):
+                    with self.assertRaises(ValueError) as caught:
+                        evaluate(dataset, config, "baseline")
+                    self.assertIn(path, str(caught.exception))
+                    self.assertRegex(str(caught.exception), "ありません|空でない|前後に空白")
+
+    def test_equal_values_are_not_necessarily_valid_dataset_versions(self):
+        for actual, expected in ((None, None), (True, 1), (" ", " ")):
+            with self.subTest(actual=actual, expected=expected):
+                dataset = {**self.dataset, "dataset_version": actual}
+                config = {**self.config, "dataset_version": expected}
+                with self.assertRaisesRegex(ValueError, "dataset.dataset_version"):
+                    evaluate(dataset, config, "baseline")
+
+    def test_version_mismatch_names_both_locations_in_japanese(self):
+        config = copy.deepcopy(self.config)
+        config["dataset_version"] = "golden-v2"
+        with self.assertRaisesRegex(ValueError, "dataset.dataset_version と config.dataset_version"):
+            evaluate(self.dataset, config, "baseline")
+
+    def test_case_ids_must_be_present_nonblank_and_unpadded(self):
+        for value in ("missing", None, True, 1, "", "   ", " normal-summary", "normal-summary "):
+            dataset = copy.deepcopy(self.dataset)
+            case = dataset["scenarios"]["baseline"][0]
+            if value == "missing":
+                case.pop("case_id", None)
+            else:
+                case["case_id"] = value
+            with self.subTest(value=value):
+                with self.assertRaises(ValueError) as caught:
+                    evaluate(dataset, self.config, "baseline")
+                message = str(caught.exception)
+                self.assertIn("dataset.scenarios.baseline[0].case_id", message)
+                self.assertRegex(message, "ありません|空でない|前後に空白")
+
+    def test_cli_rejects_invalid_identifiers_without_writing_or_overwriting(self):
+        cases = []
+        duplicate = copy.deepcopy(self.dataset)
+        duplicate["scenarios"]["baseline"][1]["case_id"] = duplicate["scenarios"]["baseline"][0]["case_id"]
+        cases.append(("duplicate-case", duplicate, copy.deepcopy(self.config), "重複"))
+        missing_version = copy.deepcopy(self.dataset)
+        missing_version["dataset_version"] = None
+        cases.append(("missing-version", missing_version, copy.deepcopy(self.config), "dataset.dataset_version"))
+        bad_config_version = copy.deepcopy(self.config)
+        bad_config_version["config_version"] = " gate-v1"
+        cases.append(("bad-config-version", copy.deepcopy(self.dataset), bad_config_version, "config.config_version"))
+
+        for output_name, dataset, config, expected_message in cases:
+            load = lambda path, dataset=dataset, config=config: dataset if Path(path).name == "golden-v1.json" else config
+            for trial_name, existing in ((output_name, False), (f"{output_name}-existing", True)):
+                folder = self.state_root / trial_name
+                if existing:
+                    folder.mkdir(parents=True)
+                    target = folder / "baseline.json"
+                    target.write_bytes(b"keep this existing result\n")
+                    original = target.read_bytes()
+                with mock.patch.object(cli, "load_json", side_effect=load):
+                    result = self.run_cli("baseline", trial_name)
+                with self.subTest(output=trial_name, existing=existing):
+                    self.assertEqual(result.returncode, 1)
+                    self.assertEqual(result.stdout, "")
+                    self.assertIn(expected_message, result.stderr)
+                    if existing:
+                        self.assertEqual(target.read_bytes(), original)
+                    else:
+                        self.assertFalse(folder.exists())
+
+    def test_duplicate_case_ids_are_rejected_only_within_selected_scenario(self):
+        dataset = copy.deepcopy(self.dataset)
+        dataset["scenarios"]["baseline"][1]["case_id"] = dataset["scenarios"]["baseline"][0]["case_id"]
+        with self.assertRaisesRegex(ValueError, "重複") as caught:
+            evaluate(dataset, self.config, "baseline")
+        self.assertIn("dataset.scenarios.baseline[1].case_id", str(caught.exception))
+        self.assertIn("normal-summary", str(caught.exception))
+
+    def test_case_ids_can_repeat_across_scenarios(self):
+        dataset = copy.deepcopy(self.dataset)
+        # Duplicate in baseline only. The other scenario still has unique IDs.
+        dataset["scenarios"]["baseline"][1]["case_id"] = dataset["scenarios"]["baseline"][0]["case_id"]
+        self.assertEqual(evaluate(dataset, self.config, "warning-only")["decision"], "PASS_WITH_WARNINGS")
+
     def test_numeric_inputs_reject_invalid_types_and_ranges(self):
         fraction = [True, "0.5", None, -0.01, 1.01, math.nan, math.inf, "missing"]
         positive = [True, "1", None, 0, -1, math.nan, math.inf, "missing"]

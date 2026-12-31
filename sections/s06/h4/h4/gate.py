@@ -26,17 +26,27 @@ def _mapping(value, path):
     return value
 
 
+def _identifier(mapping, key, path):
+    if key not in mapping:
+        raise ValueError(f"{path} がありません。評価対象を特定できません。")
+    value = mapping[key]
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{path} は空でない文字列で指定してください。対象を特定できないため評価できません。")
+    if value != value.strip():
+        raise ValueError(f"{path} の前後に空白があります。識別子を正確に確認してください。")
+    return value
+
+
 def _validate_inputs(dataset, config, scenario):
     _mapping(dataset, "dataset")
     _mapping(config, "config")
-    if "dataset_version" not in dataset:
-        raise ValueError("dataset.dataset_version がありません。")
-    if "dataset_version" not in config:
-        raise ValueError("config.dataset_version がありません。")
-    if "config_version" not in config:
-        raise ValueError("config.config_version がありません。")
-    if dataset["dataset_version"] != config["dataset_version"]:
-        raise ValueError("dataset_version mismatch")
+    dataset_version = _identifier(dataset, "dataset_version", "dataset.dataset_version")
+    config_dataset_version = _identifier(config, "dataset_version", "config.dataset_version")
+    _identifier(config, "config_version", "config.config_version")
+    if dataset_version != config_dataset_version:
+        raise ValueError(
+            "dataset_version mismatch: dataset.dataset_version と config.dataset_version のバージョンが一致しません。"
+        )
     scenarios = _mapping(dataset.get("scenarios"), "dataset.scenarios")
     if scenario not in scenarios:
         raise ValueError(f"dataset.scenarios.{scenario} が見つかりません。")
@@ -50,11 +60,16 @@ def _validate_inputs(dataset, config, scenario):
     for key in ("max_latency_increase_ratio", "max_cost_increase_ratio"):
         _check_number(warning_config.get(key), f"config.warning.{key}")
 
+    seen_case_ids = set()
     for index, raw_case in enumerate(cases, start=1):
         case = _mapping(raw_case, f"case #{index}")
-        case_id = case.get("case_id")
-        if not isinstance(case_id, str) or not case_id:
-            raise ValueError(f"case #{index}.case_id は空でない文字列で指定してください。")
+        case_id = _identifier(case, "case_id", f"dataset.scenarios.{scenario}[{index - 1}].case_id")
+        if case_id in seen_case_ids:
+            raise ValueError(
+                f"dataset.scenarios.{scenario}[{index - 1}].case_id が重複しています（{case_id}）。"
+                "同じケースを二重に集計しないよう、ケースIDを確認してください。"
+            )
+        seen_case_ids.add(case_id)
         for side in ("baseline", "candidate"):
             path = f"{case_id}.{side}"
             values = _mapping(case.get(side), path)
