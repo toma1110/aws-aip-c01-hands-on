@@ -19,6 +19,23 @@ class ValidationError(ValueError):
     """Raised before a mock write when an input violates the tool contract."""
 
 
+def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    value: dict[str, Any] = {}
+    for key, item in pairs:
+        if key in value:
+            raise ValueError(f"duplicate JSON member: {key}")
+        value[key] = item
+    return value
+
+
+def _valid_reason(value: Any) -> bool:
+    return isinstance(value, str) and len(value.strip()) >= 12
+
+
+def _saved_reason(value: Any) -> bool:
+    return _valid_reason(value) and value == value.strip()
+
+
 def _workspace() -> Path:
     configured = os.environ.get("H2_STATE_DIR")
     if not configured:
@@ -66,6 +83,7 @@ def _valid_pair(tickets: Any, audit: Any) -> bool:
     ):
         return False
     status = "open"
+    request_ids: set[str] = set()
     for index, event in enumerate(audit):
         if not isinstance(event, dict) or event.get("event_type") not in ("baseline-write", "approved-write"):
             return False
@@ -86,43 +104,48 @@ def _valid_pair(tickets: Any, audit: Any) -> bool:
         if event["event_type"] == "approved-write":
             result = event["result"]
             if (
-                not isinstance(event["reason"], str)
-                or not event["reason"].strip()
+                not _saved_reason(event["reason"])
                 or not isinstance(event["request_id"], str)
+                or event["request_id"] in request_ids
                 or not re.fullmatch(r"REQ-[A-Z0-9]{8}", event["request_id"])
                 or not _valid_version(event["expected_version"])
                 or event["expected_version"] != index + 1
+                or event["after_status"] not in ALLOWED_STATUSES
                 or not isinstance(result, dict)
                 or not _valid_version(result.get("version"))
                 or result != {**ticket, "status": event["after_status"], "version": index + 2}
             ):
                 return False
+            request_ids.add(event["request_id"])
         elif event["status"] != event["after_status"]:
             return False
         status = event["after_status"]
     return ticket["status"] == status
 
 
-def _checked_pair(*, allow_new: bool = False) -> tuple[Path, Path]:
+def _read_checked_pair(*, allow_new: bool = False) -> tuple[tuple[Path, Path], Any, Any]:
     paths = (_path("tickets.json"), _path("audit.json"))
     present = [path.exists() for path in paths]
     if allow_new and not any(present):
-        return paths
+        return paths, None, None
     if not all(path.is_file() and not path.is_symlink() for path in paths):
         raise ValidationError("tickets.json と audit.json が通常のファイルとして両方そろっていません。")
     try:
-        tickets, audit = (json.loads(path.read_text(encoding="utf-8")) for path in paths)
+        tickets, audit = (
+            json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_unique_object)
+            for path in paths
+        )
     except (OSError, ValueError) as exc:
         raise ValidationError("状態ファイルの JSON を読み取れません。") from exc
     if not _valid_pair(tickets, audit):
         raise ValidationError("この演習のチケットと監査記録を確認できません。")
-    return paths
+    return paths, tickets, audit
 
 
 def reset() -> dict[str, Any]:
     root = _workspace()
     root.mkdir(parents=True, exist_ok=True)
-    paths = _checked_pair(allow_new=True)
+    paths, _, _ = _read_checked_pair(allow_new=True)
     initial = {
         "TKT-1001": {
             "ticket_id": "TKT-1001",
@@ -138,7 +161,7 @@ def reset() -> dict[str, Any]:
 
 def cleanup() -> dict[str, Any]:
     root = _workspace()
-    paths = _checked_pair()
+    paths, _, _ = _read_checked_pair()
     for path in paths:
         path.unlink()
     remaining = sorted(p.name for p in root.iterdir())
@@ -186,17 +209,14 @@ def safe_update(
         raise ValidationError("ticket_id must match TKT-0000")
     if status not in ALLOWED_STATUSES:
         raise ValidationError("status must be investigating or resolved")
-    if len(reason.strip()) < 12:
+    if not _valid_reason(reason):
         raise ValidationError("reason must contain at least 12 characters")
     if not _valid_version(expected_version):
         raise ValidationError("expected_version must be a positive integer")
     if not re.fullmatch(r"REQ-[A-Z0-9]{8}", request_id):
         raise ValidationError("request_id must match REQ-XXXXXXXX")
 
-    tickets = _load("tickets.json", {})
-    audits = _load("audit.json", None)
-    if not _valid_pair(tickets, audits):
-        raise ValidationError("この演習のチケットと監査記録を確認できません。")
+    _, tickets, audits = _read_checked_pair()
     ticket = tickets.get(ticket_id)
     if ticket is None:
         raise ValidationError("ticket not found")

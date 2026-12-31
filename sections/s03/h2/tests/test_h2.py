@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 
 import pytest
 from mcp.server.fastmcp.exceptions import ToolError
@@ -15,6 +16,69 @@ def state_dir(tmp_path, monkeypatch):
     monkeypatch.setenv("H2_STATE_DIR", str(tmp_path))
     reset()
     return tmp_path
+
+
+def _assert_corrupt_history_stops_without_writes(case_dir, monkeypatch, corrupt):
+    with monkeypatch.context() as env:
+        env.setenv("H2_STATE_DIR", str(case_dir))
+        reset()
+        first = dict(
+            ticket_id="TKT-1001",
+            status="resolved",
+            reason="Synthetic alert was verified",
+            expected_version=1,
+            request_id="REQ-ABC12345",
+        )
+        safe_update(**first)
+        safe_update("TKT-1001", "investigating", "Synthetic alert was confirmed", 2, "REQ-XYZ67890")
+        ticket_path = case_dir / "tickets.json"
+        audit_path = case_dir / "audit.json"
+        corrupt(ticket_path, audit_path)
+        before = [ticket_path.read_bytes(), audit_path.read_bytes()]
+        attempts = (
+            reset,
+            cleanup,
+            lambda: safe_update(**first),
+            lambda: safe_update("TKT-1001", "resolved", "Synthetic alert was resolved", 3, "REQ-ZZZ99999"),
+        )
+        for attempt in attempts:
+            with pytest.raises(ValidationError):
+                attempt()
+            assert [ticket_path.read_bytes(), audit_path.read_bytes()] == before
+
+
+def _duplicate_request_id(ticket_path, audit_path):
+    audit = json.loads(audit_path.read_text(encoding="utf-8"))
+    audit[1]["request_id"] = audit[0]["request_id"]
+    audit_path.write_text(json.dumps(audit), encoding="utf-8")
+
+
+def _disallowed_approved_status(ticket_path, audit_path):
+    ticket = json.loads(ticket_path.read_text(encoding="utf-8"))
+    audit = json.loads(audit_path.read_text(encoding="utf-8"))
+    ticket["TKT-1001"]["status"] = "closed-ish"
+    audit[1]["after_status"] = "closed-ish"
+    audit[1]["result"]["status"] = "closed-ish"
+    ticket_path.write_text(json.dumps(ticket), encoding="utf-8")
+    audit_path.write_text(json.dumps(audit), encoding="utf-8")
+
+
+def _short_saved_reason(ticket_path, audit_path):
+    audit = json.loads(audit_path.read_text(encoding="utf-8"))
+    audit[1]["reason"] = "too short"
+    audit_path.write_text(json.dumps(audit), encoding="utf-8")
+
+
+def _untrimmed_saved_reason(ticket_path, audit_path):
+    audit = json.loads(audit_path.read_text(encoding="utf-8"))
+    audit[1]["reason"] = " Synthetic alert was confirmed"
+    audit_path.write_text(json.dumps(audit), encoding="utf-8")
+
+
+def _duplicate_nested_json_member(ticket_path, audit_path):
+    raw = ticket_path.read_bytes()
+    assert b'"version": 3' in raw
+    ticket_path.write_bytes(raw.replace(b'"version": 3', b'"version": 3,\n    "version": 3', 1))
 
 
 def test_baseline_reproduces_unvalidated_side_effect():
@@ -49,6 +113,9 @@ def test_schema_and_optimistic_lock_reject_before_write():
         safe_update("TKT-1001", "deleted", "Synthetic reason is long enough", 1, "REQ-ABC12345")
     with pytest.raises(ValidationError):
         safe_update("TKT-1001", "resolved", "Synthetic reason is long enough", 99, "REQ-ABC12345")
+    for reason in ("too short", "            "):
+        with pytest.raises(ValidationError, match="reason"):
+            safe_update("TKT-1001", "resolved", reason, 1, "REQ-ABC12345")
     assert read_ticket("TKT-1001") == before
 
 
@@ -76,8 +143,10 @@ def test_request_id_makes_retry_idempotent(state_dir):
     first = safe_update(**request)
     _assert_bad_versions_rejected(request, state_dir)
     second = safe_update(**request)
+    padded_retry = safe_update(**{**request, "reason": f" {request['reason']} "})
     assert first["idempotent_replay"] is False
     assert second["idempotent_replay"] is True
+    assert padded_retry["idempotent_replay"] is True
     assert second["version"] == 2
 
 
@@ -178,3 +247,12 @@ def test_cleanup_only_removes_the_two_demo_files(state_dir, monkeypatch):
     assert list(state_dir.iterdir()) == []
     with pytest.raises(ValidationError):
         cleanup()
+
+    for name, corrupt in (
+        ("duplicate-request-id", _duplicate_request_id),
+        ("disallowed-approved-status", _disallowed_approved_status),
+        ("short-saved-reason", _short_saved_reason),
+        ("untrimmed-saved-reason", _untrimmed_saved_reason),
+        ("duplicate-nested-json-member", _duplicate_nested_json_member),
+    ):
+        _assert_corrupt_history_stops_without_writes(state_dir / name, monkeypatch, corrupt)
