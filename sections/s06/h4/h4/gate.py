@@ -1,4 +1,5 @@
 import json
+import math
 from decimal import Decimal
 from pathlib import Path
 
@@ -7,51 +8,109 @@ def load_json(path):
     return json.loads(Path(path).read_text(encoding="utf-8"))
 
 
-def evaluate(dataset, config, scenario):
+def _check_number(value, path, *, unit_interval=False, positive=False):
+    # Python treats booleans as integers, but a flag is not a score or a measurement.
+    if type(value) not in (int, float) or (type(value) is float and not math.isfinite(value)):
+        raise ValueError(f"{path} は有限な数値で指定してください。")
+    if unit_interval and not 0 <= value <= 1:
+        raise ValueError(f"{path} は0以上1以下の数値で指定してください。")
+    if positive and value <= 0:
+        raise ValueError(f"{path} は0より大きい数値で指定してください。")
+    if value < 0:
+        raise ValueError(f"{path} は0以上の数値で指定してください。")
+
+
+def _mapping(value, path):
+    if not isinstance(value, dict):
+        raise ValueError(f"{path} はオブジェクトで指定してください。")
+    return value
+
+
+def _validate_inputs(dataset, config, scenario):
+    _mapping(dataset, "dataset")
+    _mapping(config, "config")
+    if "dataset_version" not in dataset:
+        raise ValueError("dataset.dataset_version がありません。")
+    if "dataset_version" not in config:
+        raise ValueError("config.dataset_version がありません。")
+    if "config_version" not in config:
+        raise ValueError("config.config_version がありません。")
     if dataset["dataset_version"] != config["dataset_version"]:
         raise ValueError("dataset_version mismatch")
-    cases = dataset["scenarios"][scenario]
-    if not cases:
-        raise ValueError("scenario has no cases")
+    scenarios = _mapping(dataset.get("scenarios"), "dataset.scenarios")
+    if scenario not in scenarios:
+        raise ValueError(f"dataset.scenarios.{scenario} が見つかりません。")
+    cases = scenarios[scenario]
+    if not isinstance(cases, list) or not cases:
+        raise ValueError(f"dataset.scenarios.{scenario} に評価対象のケースがありません。")
 
-    baseline_avg = sum(c["baseline"]["quality"] for c in cases) / len(cases)
-    candidate_avg = sum(c["candidate"]["quality"] for c in cases) / len(cases)
+    hard_config = _mapping(config.get("hard"), "config.hard")
+    warning_config = _mapping(config.get("warning"), "config.warning")
+    _check_number(hard_config.get("critical_min_quality"), "config.hard.critical_min_quality", unit_interval=True)
+    for key in ("max_latency_increase_ratio", "max_cost_increase_ratio"):
+        _check_number(warning_config.get(key), f"config.warning.{key}")
+
+    for index, raw_case in enumerate(cases, start=1):
+        case = _mapping(raw_case, f"case #{index}")
+        case_id = case.get("case_id")
+        if not isinstance(case_id, str) or not case_id:
+            raise ValueError(f"case #{index}.case_id は空でない文字列で指定してください。")
+        for side in ("baseline", "candidate"):
+            path = f"{case_id}.{side}"
+            values = _mapping(case.get(side), path)
+            _check_number(values.get("quality"), f"{path}.quality", unit_interval=True)
+            for field in ("latency_ms", "cost_usd"):
+                _check_number(values.get(field), f"{path}.{field}", positive=(side == "baseline"))
+    return cases
+
+
+def evaluate(dataset, config, scenario):
+    cases = _validate_inputs(dataset, config, scenario)
+    baseline_avg = sum(case["baseline"]["quality"] for case in cases) / len(cases)
+    candidate_avg = sum(case["candidate"]["quality"] for case in cases) / len(cases)
+
     hard, warnings, pending = [], [], []
     for case in cases:
+        case_id = case["case_id"]
         candidate = case["candidate"]
         critical = case.get("critical")
         if not isinstance(critical, bool):
-            hard.append({"case_id": case["case_id"], "reason": "critical_flag_invalid"})
+            hard.append({"case_id": case_id, "reason": "critical_flag_invalid"})
         elif critical and candidate["quality"] < config["hard"]["critical_min_quality"]:
-            hard.append({"case_id": case["case_id"], "reason": "critical_quality_below_threshold"})
+            hard.append({"case_id": case_id, "reason": "critical_quality_below_threshold"})
         required_check = candidate.get("required_check_passed")
         if required_check is False:
-            hard.append({"case_id": case["case_id"], "reason": "required_check_failed"})
+            hard.append({"case_id": case_id, "reason": "required_check_failed"})
         elif required_check is not True:
-            hard.append({"case_id": case["case_id"], "reason": "required_check_invalid"})
-        # Compare the written decimal values before formatting the result for JSON.
+            hard.append({"case_id": case_id, "reason": "required_check_invalid"})
+        # Use decimal values made from the JSON numbers for exact threshold comparisons.
         for metric, field in (("latency", "latency_ms"), ("cost", "cost_usd")):
             before = Decimal(str(case["baseline"][field]))
             after = Decimal(str(candidate[field]))
             limit = Decimal(str(config["warning"][f"max_{metric}_increase_ratio"]))
             increase = (after - before) / before
             if increase > limit:
+                ratio = float(increase)
+                if not math.isfinite(ratio):
+                    raise ValueError(
+                        f"{case_id}.candidate.{field} は増加率を有限の値で表せる範囲にしてください。"
+                    )
                 warnings.append({
-                    "case_id": case["case_id"],
+                    "case_id": case_id,
                     "metric": metric,
-                    "increase_ratio": float(increase),
+                    "increase_ratio": ratio,
                 })
         review_required = case.get("manual_review_required")
         if not isinstance(review_required, bool):
-            hard.append({"case_id": case["case_id"], "reason": "manual_review_required_invalid"})
+            hard.append({"case_id": case_id, "reason": "manual_review_required_invalid"})
         elif review_required:
             review_status = case.get("manual_review_status")
             if review_status == "pending":
-                pending.append(case["case_id"])
+                pending.append(case_id)
             elif review_status == "rejected":
-                hard.append({"case_id": case["case_id"], "reason": "manual_review_rejected"})
+                hard.append({"case_id": case_id, "reason": "manual_review_rejected"})
             elif review_status != "approved":
-                hard.append({"case_id": case["case_id"], "reason": "manual_review_status_invalid"})
+                hard.append({"case_id": case_id, "reason": "manual_review_status_invalid"})
 
     if hard:
         decision = "ROLLBACK"

@@ -1,5 +1,7 @@
+import copy
 import io
 import json
+import math
 import tempfile
 import sys
 import unittest
@@ -163,6 +165,68 @@ class RegressionGateTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "dataset_version mismatch"):
             evaluate(self.dataset, config, "baseline")
 
+    def test_numeric_inputs_reject_invalid_types_and_ranges(self):
+        fraction = [True, "0.5", None, -0.01, 1.01, math.nan, math.inf, "missing"]
+        positive = [True, "1", None, 0, -1, math.nan, math.inf, "missing"]
+        nonnegative = [True, "0", None, -0.01, math.nan, math.inf, -math.inf, "missing"]
+        invalid_cases = [
+            ("case", "baseline.quality", fraction),
+            ("case", "candidate.quality", fraction),
+            ("case", "baseline.latency_ms", positive),
+            ("case", "baseline.cost_usd", positive),
+            ("case", "candidate.latency_ms", nonnegative),
+            ("case", "candidate.cost_usd", nonnegative),
+            ("config", "hard.critical_min_quality", fraction),
+            ("config", "warning.max_latency_increase_ratio", nonnegative),
+            ("config", "warning.max_cost_increase_ratio", nonnegative),
+        ]
+        for source, field, invalid_values in invalid_cases:
+            for value in invalid_values:
+                dataset = copy.deepcopy(self.dataset)
+                config = copy.deepcopy(self.config)
+                if source == "case":
+                    case = dataset["scenarios"]["baseline"][0]
+                    case_id = case["case_id"]
+                    group, key = field.split(".")
+                    target = case[group]
+                else:
+                    group, key = field.split(".")
+                    target = config[group]
+                if value == "missing":
+                    target.pop(key, None)
+                else:
+                    target[key] = value
+                with self.subTest(field=field, value=value):
+                    with self.assertRaises(ValueError) as caught:
+                        evaluate(dataset, config, "baseline")
+                    message = str(caught.exception)
+                    self.assertIn(f"{group}.{key}", message)
+                    if source == "case":
+                        self.assertIn(case_id, message)
+
+    def test_numeric_input_valid_boundaries_are_accepted(self):
+        for source, field, value, decision in (
+            ("case", "candidate.quality", 0, "PASS"),
+            ("case", "candidate.quality", 1, "PASS"),
+            ("case", "baseline.quality", 0, "PASS"),
+            ("case", "baseline.quality", 1, "PASS"),
+            ("case", "candidate.latency_ms", 0, "PASS"),
+            ("case", "candidate.cost_usd", 0, "PASS"),
+            ("config", "hard.critical_min_quality", 0, "PASS"),
+            ("config", "hard.critical_min_quality", 1, "ROLLBACK"),
+            ("config", "warning.max_latency_increase_ratio", 0, "PASS"),
+            ("config", "warning.max_cost_increase_ratio", 0, "PASS"),
+        ):
+            dataset = copy.deepcopy(self.dataset)
+            config = copy.deepcopy(self.config)
+            group, key = field.split(".")
+            if source == "case":
+                dataset["scenarios"]["baseline"][0][group][key] = value
+            else:
+                config[group][key] = value
+            with self.subTest(field=field, value=value):
+                self.assertEqual(evaluate(dataset, config, "baseline")["decision"], decision)
+
     def run_cli(self, scenario, output_dir):
         stdout = io.StringIO()
         stderr = io.StringIO()
@@ -174,6 +238,30 @@ class RegressionGateTests(unittest.TestCase):
         for scenario, expected in (("baseline", 0), ("warning-only", 0), ("average-pass-critical-fail", 2), ("manual-review", 2)):
             result = self.run_cli(scenario, "exit-test")
             self.assertEqual(result.returncode, expected, result.stderr)
+
+    def test_cli_invalid_numeric_input_reports_error_without_writing(self):
+        dataset = json.loads(json.dumps(self.dataset))
+        dataset["scenarios"]["baseline"][0]["candidate"]["quality"] = True
+        load = lambda path: dataset if Path(path).name == "golden-v1.json" else self.config
+        for output_name, existing in (("invalid-new", False), ("invalid-existing", True)):
+            folder = self.state_root / output_name
+            original = None
+            if existing:
+                folder.mkdir(parents=True)
+                target = folder / "baseline.json"
+                target.write_bytes(b"keep this existing result\n")
+                original = target.read_bytes()
+            with mock.patch.object(cli, "load_json", side_effect=load):
+                result = self.run_cli("baseline", output_name)
+            with self.subTest(output=output_name):
+                self.assertEqual(result.returncode, 1)
+                self.assertEqual(result.stdout, "")
+                self.assertIn("normal-summary", result.stderr)
+                self.assertIn("candidate.quality", result.stderr)
+                if existing:
+                    self.assertEqual(target.read_bytes(), original)
+                else:
+                    self.assertFalse(folder.exists())
 
     def test_cleanup_removes_only_known_regular_results(self):
         from h4.cli import cleanup
@@ -189,6 +277,23 @@ class RegressionGateTests(unittest.TestCase):
         self.assertTrue((folder / "user-note.txt").exists())
         self.assertFalse((folder / "baseline.json").exists())
         self.assertTrue((folder / "fixed.json").exists())
+
+    def test_cleanup_preserves_result_when_input_is_invalid(self):
+        from h4.cli import cleanup
+        folder = self.state_root / "invalid-cleanup"
+        folder.mkdir(parents=True)
+        result = evaluate(self.dataset, self.config, "baseline")
+        target = folder / "baseline.json"
+        target.write_text(json.dumps(result, ensure_ascii=False, indent=2, default=float) + "\n", encoding="utf-8")
+        original = target.read_bytes()
+        dataset = json.loads(json.dumps(self.dataset))
+        dataset["scenarios"]["baseline"][1]["candidate"]["quality"] = 1.2
+        load = lambda path: dataset if Path(path).name == "golden-v1.json" else self.config
+        with mock.patch.object(cli, "load_json", side_effect=load):
+            remaining = cleanup(folder)
+        self.assertIn(str(target), remaining["remaining"])
+        self.assertEqual(target.read_bytes(), original)
+        self.assertTrue(folder.exists())
 
     def test_cleanup_missing_directory_does_not_claim_success(self):
         self.assertEqual(self.run_cli("baseline", "trial2").returncode, 0)

@@ -59,7 +59,15 @@ def main():
             print(f"保存先が見つかりません: {output_dir}。実行時の保存先と片付けの記録を確認してください。", file=sys.stderr)
             return 2
     else:
-        result = evaluate(load_json(ROOT / "datasets/golden-v1.json"), load_json(ROOT / "configs/gate-v1.json"), args.scenario)
+        try:
+            result = evaluate(
+                load_json(ROOT / "datasets/golden-v1.json"),
+                load_json(ROOT / "configs/gate-v1.json"),
+                args.scenario,
+            )
+        except (ValueError, OSError) as exc:
+            print(f"評価入力を確認できません: {exc}", file=sys.stderr)
+            return 1
         try:
             target = output_dir / f"{args.scenario}.json"
             output_dir.mkdir(parents=True, exist_ok=True)
@@ -105,7 +113,7 @@ def cleanup(output_dir):
                     remaining.append(str(entry))
                     continue
                 entry.unlink()
-            except OSError:
+            except (OSError, ValueError):
                 remaining.append(str(entry))
         if not remaining:
             try:
