@@ -46,6 +46,11 @@ def _write_json(path: Path, value: Any) -> None:
             os.unlink(temp_name)
 
 
+def _valid_version(value: Any) -> bool:
+    # True and 1.0 compare equal to 1, but neither is a ticket version.
+    return type(value) is int and value >= 1
+
+
 def _valid_pair(tickets: Any, audit: Any) -> bool:
     ticket = tickets.get("TKT-1001") if isinstance(tickets, dict) else None
     if not (
@@ -55,8 +60,7 @@ def _valid_pair(tickets: Any, audit: Any) -> bool:
         and ticket["ticket_id"] == "TKT-1001"
         and ticket["summary"] == DEMO_SUMMARY
         and isinstance(ticket["status"], str)
-        and isinstance(ticket["version"], int)
-        and not isinstance(ticket["version"], bool)
+        and _valid_version(ticket["version"])
         and isinstance(audit, list)
         and ticket["version"] == 1 + len(audit)
     ):
@@ -86,7 +90,10 @@ def _valid_pair(tickets: Any, audit: Any) -> bool:
                 or not event["reason"].strip()
                 or not isinstance(event["request_id"], str)
                 or not re.fullmatch(r"REQ-[A-Z0-9]{8}", event["request_id"])
+                or not _valid_version(event["expected_version"])
                 or event["expected_version"] != index + 1
+                or not isinstance(result, dict)
+                or not _valid_version(result.get("version"))
                 or result != {**ticket, "status": event["after_status"], "version": index + 2}
             ):
                 return False
@@ -181,14 +188,18 @@ def safe_update(
         raise ValidationError("status must be investigating or resolved")
     if len(reason.strip()) < 12:
         raise ValidationError("reason must contain at least 12 characters")
+    if not _valid_version(expected_version):
+        raise ValidationError("expected_version must be a positive integer")
     if not re.fullmatch(r"REQ-[A-Z0-9]{8}", request_id):
         raise ValidationError("request_id must match REQ-XXXXXXXX")
 
     tickets = _load("tickets.json", {})
+    audits = _load("audit.json", None)
+    if not _valid_pair(tickets, audits):
+        raise ValidationError("この演習のチケットと監査記録を確認できません。")
     ticket = tickets.get(ticket_id)
     if ticket is None:
         raise ValidationError("ticket not found")
-    audits = _load("audit.json", [])
     previous = next((event for event in audits if event.get("request_id") == request_id), None)
     # A retry of an applied request can legitimately refer to an older version.
     if previous:

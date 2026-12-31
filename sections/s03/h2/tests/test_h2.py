@@ -1,7 +1,11 @@
 from __future__ import annotations
 
-import pytest
+import asyncio
 
+import pytest
+from mcp.server.fastmcp.exceptions import ToolError
+
+from approval_demo.mcp_server import mcp
 from approval_demo.mock_store import ValidationError, cleanup, read_ticket, reset, safe_update
 from approval_demo.scenario import run_baseline, run_improved, run_read_only
 
@@ -48,9 +52,30 @@ def test_schema_and_optimistic_lock_reject_before_write():
     assert read_ticket("TKT-1001") == before
 
 
-def test_request_id_makes_retry_idempotent():
-    first = safe_update("TKT-1001", "resolved", "Synthetic alert was verified", 1, "REQ-ABC12345")
-    second = safe_update("TKT-1001", "resolved", "Synthetic alert was verified", 1, "REQ-ABC12345")
+def _assert_bad_versions_rejected(request, state_dir):
+    paths = [state_dir / name for name in ("tickets.json", "audit.json")]
+    before = [path.read_bytes() for path in paths]
+    for invalid in (True, False, "1", 1.0, 0, -1, None):
+        args = {**request, "expected_version": invalid}
+        with pytest.raises(ValidationError, match="expected_version"):
+            safe_update(**args)
+        with pytest.raises(ToolError, match="expected_version"):
+            asyncio.run(mcp.call_tool("update_ticket_status", args))
+        assert [path.read_bytes() for path in paths] == before
+
+
+def test_request_id_makes_retry_idempotent(state_dir):
+    request = dict(
+        ticket_id="TKT-1001",
+        status="resolved",
+        reason="Synthetic alert was verified",
+        expected_version=1,
+        request_id="REQ-ABC12345",
+    )
+    _assert_bad_versions_rejected(request, state_dir)
+    first = safe_update(**request)
+    _assert_bad_versions_rejected(request, state_dir)
+    second = safe_update(**request)
     assert first["idempotent_replay"] is False
     assert second["idempotent_replay"] is True
     assert second["version"] == 2

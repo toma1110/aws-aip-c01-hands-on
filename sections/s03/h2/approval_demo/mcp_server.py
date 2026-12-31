@@ -1,6 +1,9 @@
 """Minimal stdio MCP server exposing read and local mock write tools."""
 
+from typing import Annotated
+
 from mcp.server.fastmcp import FastMCP
+from pydantic import Field
 
 from approval_demo.mock_store import read_ticket, safe_update, unsafe_update
 
@@ -24,7 +27,7 @@ def update_ticket_status(
     ticket_id: str,
     status: str,
     reason: str,
-    expected_version: int,
+    expected_version: Annotated[int, Field(strict=True, ge=1)],
     request_id: str,
 ) -> dict:
     """Update a synthetic ticket after strict validation and approval by the client."""
