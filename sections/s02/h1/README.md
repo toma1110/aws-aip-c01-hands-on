@@ -117,7 +117,7 @@ queries.json: OK
 bash ~/run_h1_cloudshell.sh ~/documents.json ~/queries.json
 ```
 
-開始時に表示される **`H1_RUN_ID` を控えます**。作業フォルダは `~/aip-c01-h1-<実行ID>` です。
+**実行ごとに、開始時の `H1_RUN_ID` と終了時の `H1_RUN_EXIT_CODE` をセットで控えます。**作業フォルダは `~/aip-c01-h1-<実行ID>` です。途中で接続が切れて終了コードが分からないときは「未確認」と記録します。
 
 ### 処理の流れ
 
@@ -128,15 +128,34 @@ bash ~/run_h1_cloudshell.sh ~/documents.json ~/queries.json
 
 ## 後片付けを確認する
 
-次のコマンドをCloudShellで実行し、「実行IDを入力してください」と表示されたら、開始時に控えた `H1_RUN_ID` の `=` より右の値だけを入力します。
+CloudShellに次のブロックを先頭の `(` から最後の `)` までまとめて貼り付け、Enterを押します。「実行IDを入力してください」と表示されたら、今回の `H1_RUN_ID` の `=` より右の値だけを入力します。
 
 ```bash
-read -r -p '実行IDを入力してください ' run_id
-results="$HOME/aip-c01-h1-$run_id/results"
-cat "$results/cleanup.json"
+(
+  if ! IFS= read -r -p '実行IDを入力してください ' run_id ||
+     [[ ! "$run_id" =~ ^[a-z0-9-]{1,24}$ ]]; then
+    printf '停止：実行IDは半角の小文字・数字・ハイフンで1〜24文字です。\n' >&2
+    exit 1
+  fi
+  results="$HOME/aip-c01-h1-$run_id/results"
+  printf '確認先：%s\n' "$results"
+  if [[ ! -s "$results/cleanup.json" ]]; then
+    printf '停止：この実行の後片付けの記録を確認できません。\n' >&2
+    exit 1
+  fi
+  cat -- "$results/cleanup.json"
+)
 ```
 
-`cleanup.json` の `residual_count` が `0` で、`checks` の `knowledge-base`、`vector-bucket`、`source-bucket`、`service-role` の4項目の `state` がすべて `absent` なら、記録上は後片付けが完了しています。スクリプトの実行が正常に終わった場合は、CloudShellの端末にも `H1_RUN_EXIT_CODE=0` と表示されます。この表示を確認してください。
+**「確認先」の実行IDと、控えたIDが一致することを確かめます。** 別の実行の記録は使えません。入力を間違えたら、実習をやり直さずに上の確認ブロックだけを再実行します。
+
+| 同じ実行で確認するもの | 正常に終わったとき |
+| --- | --- |
+| 端末に出た終了コード | `H1_RUN_EXIT_CODE=0` |
+| `cleanup.json` の `residual_count` | `0` |
+| `checks` の `knowledge-base`、`vector-bucket`、`source-bucket`、`service-role` | 4項目すべての `state` が `absent` |
+
+例えば、前回が正常に終わっていても、今回の `service-role` が `unknown` なら、今回のロールが削除されたかは分かりません。逆に、実習の途中で処理が失敗しても、後片付けだけは終わっている場合があります。終了コードと残存の記録は別々に確認してください。
 
 結果ファイルがない、`unknown` か `residual` が含まれる、`residual_count` が0より大きい、権限や通信のエラーがある場合は、完了と判断しません。再実行は止めます。作業フォルダの `policy.json` や `results/role-create.json` を実行IDと照合し、自分が今回作成したものだと確かめられる対象の状態を確認します。S3バケット名にはランダムな文字列が含まれるため、`policy.json` のS3 ARNで正確な名前を確認します。所有者や作成時期が分からないリソースは削除せず、管理者に相談してください。残存が解消し、各対象が不在と確認できてから新しい実行IDで再実行します。
 
@@ -238,23 +257,40 @@ cat "$results/cleanup.json"
 
 ### 取り込みが失敗する
 
-取り込みに失敗したら、まず今回の `results/ingestion-failed.json` があれば確認します。削除処理ですでにリソースがなくなっている場合は、AWSへ問い合わせず、実行フォルダ内の記録を使って原因を調べます。対象がまだ存在すると確認できた場合に限り、次の3ファイルからIDを読み取って状態を調べます。
+まず、今回の実行フォルダに `results/ingestion-failed.json` があれば内容を確認します。対象がすでに削除された場合や、まだ存在するか分からない場合は、AWSへ問い合わせずに実行フォルダ内の記録を調べます。
+
+**今回作成した対象がまだ存在すると確認できた場合だけ**、次の手順で取り込みの状態を調べます。
+
+1. CloudShellで次のブロックを `(` から `)` までまとめて実行し、今回の `H1_RUN_ID` の `=` より右の値だけを入力します。
+2. 「確認先」の実行IDを、開始時に控えたIDと照合します。一致している場合だけ `y` を入力します。違う場合や判断できない場合は、そのままEnterを押すとAWSへ問い合わせずに止まります。
 
 ```bash
-read -r -p '実行IDを入力してください ' run_id
-results="$HOME/aip-c01-h1-$run_id/results"
-
-if kb_id=$(jq -er '.knowledgeBase.knowledgeBaseId' "$results/kb-create.json") &&
-   ds_id=$(jq -er '.dataSource.dataSourceId' "$results/ds-create.json") &&
-   job_id=$(jq -er '.ingestionJob.ingestionJobId' "$results/ingestion-start.json"); then
-  aws bedrock-agent get-ingestion-job \
-    --knowledge-base-id "$kb_id" \
-    --data-source-id "$ds_id" \
-    --ingestion-job-id "$job_id" \
-    --region us-east-1 --no-cli-pager
-else
-  printf '取り込みIDを取得できません。AWSへ問い合わせず、ローカルの実行記録を確認してください。\n' >&2
-fi
+(
+  if ! IFS= read -r -p '実行IDを入力してください ' run_id ||
+     [[ ! "$run_id" =~ ^[a-z0-9-]{1,24}$ ]]; then
+    printf '停止：実行IDは半角の小文字・数字・ハイフンで1〜24文字です。\n' >&2
+    exit 1
+  fi
+  results="$HOME/aip-c01-h1-$run_id/results"
+  printf '確認先：%s\n' "$results"
+  if kb_id=$(jq -er '.knowledgeBase.knowledgeBaseId | strings | select(length > 0)' "$results/kb-create.json") &&
+     ds_id=$(jq -er '.dataSource.dataSourceId | strings | select(length > 0)' "$results/ds-create.json") &&
+     job_id=$(jq -er '.ingestionJob.ingestionJobId | strings | select(length > 0)' "$results/ingestion-start.json"); then
+    if ! IFS= read -r -p '控えた実行IDと一致し、AWSに問い合わせますか？ [y/N] ' confirm ||
+       [[ "$confirm" != y ]]; then
+      printf 'AWSへの問い合わせを中止しました。\n' >&2
+      exit 1
+    fi
+    aws bedrock-agent get-ingestion-job \
+      --knowledge-base-id "$kb_id" \
+      --data-source-id "$ds_id" \
+      --ingestion-job-id "$job_id" \
+      --region us-east-1 --no-cli-pager
+  else
+    printf '停止：3つのIDがそろいません。AWSへ問い合わせず、今回の記録を確認してください。\n' >&2
+    exit 1
+  fi
+)
 ```
 
 サービスロールのTitan呼び出し権限、元のバケットの読み取り、S3 Vectors操作権限、1024次元、メタデータとデータソースの保存先を確認します。
