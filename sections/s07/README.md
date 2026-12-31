@@ -257,7 +257,7 @@ H4の2番目の例を使います。5番目の例（`fixed`）は別の固定デ
 - [第2章 H1：低品質RAGを測定して改善する](../s02/h1/README.md)
 - [第3章 H2：Strands AgentsとMCPで書き込み前の承認を確認する](../s03/h2/README.md)
 - [第4章 H3：Guardrails・合成PII・IAMで情報漏えい経路を塞ぐ](https://github.com/toma1110/aws-aip-c01-hands-on/tree/10345a74733a484fc15dd774b1a87a0712bdf9c0/sections/s04/h3)
-- [第6章 H4：EvaluationからRegression Gateを作る](https://github.com/toma1110/aws-aip-c01-hands-on/blob/4bfe76a1ba2457635c5c228dff06208a7844fb10/sections/s06/h4/README.md)
+- [第6章 H4：EvaluationからRegression Gateを作る](https://github.com/toma1110/aws-aip-c01-hands-on/blob/c41dae9a04ee79a034dca43ab5f0e637446a7587/sections/s06/h4/README.md)
 
 第28講と第42講は、上のリンクから講義で指定された版を開けます。ZIPの取得に使う40桁の英数字は、H3ではURLの `tree/` の直後、H4では `blob/` の直後にあります。すでにその版のH4を展開している場合は、`sections/s06/h4` に移動してPythonの確認から始めてください。
 
