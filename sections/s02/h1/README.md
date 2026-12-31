@@ -155,9 +155,33 @@ cat "$results/cleanup.json"
 
 ### 引用した文書で回答を裏付けられるか
 
-`generation-details.json` の各回答について、`answer` に `required_terms` の語が含まれるか確認します。続いて `citation_ids` にある文書IDが `retrieved` 内の `document_id` と一致することを確かめ、その文書の `text` を読んで回答中の実質的な主張を一つずつ照合します。必要語が揃っていても、引用本文にない評価や因果関係が加わっていれば、根拠に沿った回答とは判定しません。
+`generation-details.json` で、各回答の次の2項目を見てください。
 
-`faithfulness_proxy` は、引用先と必要語、`unsupported_claims` に登録された表現を確認する補助判定です。未登録の言い換えや根拠外の主張を見逃すことがあります。`faithfulness` は `null`、`faithfulness_rationale` は `MANUAL_REVIEW_REQUIRED` のままです。元の結果ファイルは変更せず、判定と理由を別のメモに残します。4問それぞれについて、絞り込み前後の合計8回答を確認してください。
+- `answer_correctness` は、回答（`answer`）に必要な語句（`required_terms`）がすべて含まれると `true` になります。
+- `faithfulness_proxy` は、引用先が検索結果にあるか、引用した本文に必要な語句がそろっているか、`unsupported_claims` に登録した表現が回答にだけ出ていないかを確認します。未登録の言い換えは見逃すことがあります。
+
+`generation-metrics.json` の同名の項目は、絞り込みの前と後に分けて、4問のうち `true` になった割合を示します。
+
+**両方が `true` でも、確認する順番まで正しいでしょうか。** q1「AUTH-401の調査順序は？」で比べてみましょう。下の回答は練習用に作った例です。実測結果には含まれません。
+
+| 比べるもの | 内容 |
+| --- | --- |
+| 引用元の手順書（`runbook-auth`） | AUTH-401 が増えた場合は、token issuer、clock skew、key rotation の順に確認する。 |
+| 架空の回答 | AUTH-401 が増えた場合は、clock skew、token issuer、key rotation の順に確認する。[runbook-auth] |
+
+<details>
+<summary>順番を比べてから記入例を開く</summary>
+
+- **必要語は揃ったか**　はい。3つともあります。
+- **引用本文が回答の全主張を支えるか・理由**　いいえ。手順書では最初に token issuer を確認します。回答では clock skew が先で、最初の2項目が逆です。
+
+この例では両方が `true` になります。どちらの判定も語句の順番を調べていません。
+
+</details>
+
+自分の結果でも、`citation_ids` の各文書IDを `retrieved` の `document_id` と照合し、該当する `text` と回答を一つずつ比べます。手順の順番が合っているか、本文にない評価や因果関係を付け加えていないかも確かめます。
+
+`faithfulness` は `null`、`faithfulness_rationale` は `MANUAL_REVIEW_REQUIRED` のままです。元の結果ファイルは変更せず、下の表をメモに写し、絞り込み前後の合計8回答について判定と理由を残してください。
 
 | phase | query_id | 正解順位 | 必要語は揃ったか | 引用本文が回答の全主張を支えるか・理由 |
 | --- | --- | ---: | --- | --- |
