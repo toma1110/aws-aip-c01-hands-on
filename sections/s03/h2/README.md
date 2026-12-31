@@ -65,6 +65,8 @@ python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 ```
 
+Activate.ps1 がスクリプトの実行制限で止まった場合は、設定を変えずに、[Windows PowerShellで仮想環境を直接使う](#windows-powershellで仮想環境を直接使う)に進みます。仮想環境の作成自体が失敗した場合は、そこで止めてエラーを確認します。
+
 **macOS・Linux（bash、zsh）**
 
 ```bash
@@ -109,13 +111,110 @@ python -c "from pathlib import Path; print(Path('.h2-state').resolve())"
 
 初回はこのまま[5つの出力を比べる](#5つの出力を比べる)に進みます。再開時は下の注意を読んでから、続きの操作を選びます。
 
+### Windows PowerShellで仮想環境を直接使う
+
+`Activate.ps1` が実行制限で止まった場合は、設定を変えずに次のコマンドを使います。初回と再開で入口が異なります。再開で仮想環境を作り直さないでください。見出しを開き、該当する手順を選びます。
+
+<details>
+<summary>PowerShellで直接起動する手順を表示</summary>
+
+#### 初回の確認
+
+仮想環境の作成が正常に終わった場合だけ続けます。作成前の確認が `[]` でなかった、作成に失敗した、`Test-Path` が `False`、または表示されたフルパスが今回のH2フォルダ内の `.venv` を指していない場合は、そこで止めます。二つの表示が一致したらPythonのフルパスを再開用に控えます。
+
+```powershell
+Test-Path -LiteralPath '.\.venv\Scripts\python.exe'
+(Resolve-Path -LiteralPath '.\.venv\Scripts\python.exe').Path
+& .\.venv\Scripts\python.exe -X utf8 -c "import sys; print(sys.executable)"
+```
+
+#### 初回の依存パッケージ
+
+```powershell
+& .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+```powershell
+& .\.venv\Scripts\python.exe -c "from importlib.metadata import version; print(version('strands-agents'), version('mcp'), version('pytest'))"
+& .\.venv\Scripts\python.exe -m pip check
+& .\.venv\Scripts\python.exe -X utf8 -c "from pathlib import Path; print(Path('.h2-state').resolve())"
+```
+
+パッケージの版が `1.51.0 1.29.0 8.4.2`、依存関係が `No broken requirements found.` と表示されることを確認します。保存先を再開用に控えます。ここでエラーや別の結果が出たら、その先へ進みません。
+
+#### 再開
+
+以前控えた仮想環境のPythonのパスを照合します。`Test-Path` が `True` になり、実行ファイルの表示も控えと同じときだけ続けます。準備が途中で保存先の控えがない場合は、準備の保存先コマンドを実行して記録します。パッケージの導入途中なら「初回の依存パッケージ」へ戻り、版と依存関係を確かめます。保存先の控えがある場合は、同じパスと一致することを確認します。いずれかのパスが一致しない場合、または実習済みで保存先の控えがない場合はシナリオや片付けを実行しません。
+
+```powershell
+Test-Path -LiteralPath '.\.venv\Scripts\python.exe'
+(Resolve-Path -LiteralPath '.\.venv\Scripts\python.exe').Path
+& .\.venv\Scripts\python.exe -X utf8 -c "import sys; print(sys.executable)"
+& .\.venv\Scripts\python.exe -X utf8 -c "from pathlib import Path; print(Path('.h2-state').resolve())"
+```
+
+#### シナリオとテスト
+
+各コマンドを一つずつ実行し、[5つの出力を比べる](#5つの出力を比べる)の該当する表と照合してから次へ進みます。結果が違う、またはエラーが出た場合は止まり、片付けを実行しません。
+
+```powershell
+& .\.venv\Scripts\python.exe -m approval_demo.scenario baseline --state-dir .h2-state
+```
+
+```powershell
+& .\.venv\Scripts\python.exe -m approval_demo.scenario read --state-dir .h2-state
+```
+
+```powershell
+& .\.venv\Scripts\python.exe -m approval_demo.scenario approve --state-dir .h2-state
+```
+
+```powershell
+& .\.venv\Scripts\python.exe -m approval_demo.scenario deny --state-dir .h2-state
+```
+
+```powershell
+& .\.venv\Scripts\python.exe -m approval_demo.scenario timeout --state-dir .h2-state
+```
+
+```powershell
+& .\.venv\Scripts\python.exe -m pytest -q
+& .\.venv\Scripts\python.exe -X utf8 -c "from pathlib import Path; print(Path('.h2-state').resolve())"
+```
+
+保存先が控えと一致することも確認します。片付けだけを再開するときは、シナリオを実行せず、下の片付けへ進みます。
+
+#### 片付け
+
+先に保存先を表示し、開始時に控えたパスと一致することを確認します。違う、パスが分からない、または片付け済みか判断できない場合は止めます。
+
+```powershell
+& .\.venv\Scripts\python.exe -X utf8 -c "from pathlib import Path; print(Path('.h2-state').resolve())"
+```
+
+一致していたら一行ずつ実行します。
+
+```powershell
+& .\.venv\Scripts\python.exe -m approval_demo.scenario cleanup --state-dir .h2-state
+```
+
+出力の `removed` に `tickets.json` と `audit.json` の両方があり、`remaining` が `[]` のときだけ続けます。それ以外はそこで止め、手動でファイルを削除しません。
+
+```powershell
+& .\.venv\Scripts\python.exe -c "from pathlib import Path; Path('.h2-state').rmdir()"
+```
+
+この手順では仮想環境を有効化していないので `deactivate` は実行しません。作業後はターミナルを閉じます。
+
+</details>
+
 ## 同じ実習を再開する
 
 前回作った `.venv` を使えるのは、作成が正常に終わり、Python のパスを控えてある場合です。作成途中で止まった場合や、どの環境か特定できない場合は、元のフォルダを残して ZIP を別の場所に展開し、[準備](#準備)から始めます。
 
 1. 控えたパスの `.venv` の直前までが、前回使った `h2` フォルダです。そこでターミナルを開きます。Windows PowerShell で移動する例は `Set-Location -LiteralPath 'D:\学習 資料\aws-aip-c01-hands-on-main\sections\s03\h2'` です。引用符の中は自分の展開先に置き換えてください。
-2. 前回この実習で作った仮想環境を有効にします。Windows PowerShell では `.\.venv\Scripts\Activate.ps1`、macOS・Linux では `source .venv/bin/activate` です。`venv` の作成は繰り返しません。
-3. `python -c "import sys; print(sys.executable)"` の出力を、ドライブ名や親フォルダを含めて控えたパスと照合します。別の場所を指していたら、インストールせずに手順1へ戻ります。
+2. 前回この実習で作った仮想環境を使います。Windows PowerShellで通常どおり有効化できる場合は `.\.venv\Scripts\Activate.ps1` を実行します。スクリプト実行制限で止まる場合は、[PowerShellで直接起動する手順](#windows-powershellで仮想環境を直接使う)に進みます。macOS・Linuxは `source .venv/bin/activate` です。`venv` の作成は繰り返しません。
+3. 通常の有効化では `python -c "import sys; print(sys.executable)"` の出力を、ドライブ名や親フォルダを含めて控えたパスと照合します。Windowsで直接Pythonを呼ぶ場合は、[PowerShellで直接起動する手順](#windows-powershellで仮想環境を直接使う)を確認します。別の場所を指していたら、インストールせずに手順1へ戻ります。
 4. パッケージの導入前や途中で止めた場合は[パッケージのインストール](#パッケージをインストールする)から、インストール済みなら[準備の確認](#準備ができたか確かめる)から進めます。すでにシナリオを実行した方は、保存先 `.h2-state` のパスも照合します。控えがない場合や場所が違う場合は、シナリオも片付けも実行せずに止めてください。
 
 **次のシナリオを実行すると、直前のチケットと監査記録は初期化されます。** 前回の結果を記録してから、続きのシナリオを選んでください。片付けだけが残っている場合は、シナリオを再実行せずに[後片付け](#後片付け)へ進みます。
@@ -126,7 +225,7 @@ python -c "from pathlib import Path; print(Path('.h2-state').resolve())"
 
 **初回は2つのファイルがなくても始められます。** 各シナリオの開始時に、プログラムが保存先の `tickets.json` と `audit.json` を確認します。両方ともなければ新しく作り、実習用の2ファイルがそろっていれば初期化します。
 
-片方しかない場合や、実習用の記録と確認できない場合は、初期化する前に止まります。元のフォルダを残し、そこでの再実行や片付けはしないでください。`deactivate` で仮想環境を終了し、ZIPを別の新しい場所に展開して[準備](#準備)からやり直します。
+片方しかない場合や、実習用の記録と確認できない場合は、初期化する前に止まります。元のフォルダを残し、そこでの再実行や片付けはしないでください。通常の有効化を使った場合は `deactivate` を実行します。Windowsで直接Pythonを呼び出していた場合は、ターミナルを閉じます。ZIPを別の新しい場所に展開して[準備](#準備)からやり直します。
 
 | シナリオ | 出力で確かめること |
 | --- | --- |
@@ -239,16 +338,16 @@ python -m approval_demo.scenario cleanup --state-dir .h2-state
 - `removed` に `tickets.json` と `audit.json` の両方があるか。
 - `remaining` が `[]` になっているか。
 
-エラーになった場合や、削除した2ファイルを確認できない場合は、実習時の場所と直前の記録を見直してください。片付け済みの場合もあるので、記録を作るためにシナリオを実行し直さないでください。`remaining` に名前が残る場合は、その名前を保存先と一緒に控えます。演習が片付けるのは上の2ファイルだけです。ほかのファイルは消さず、フォルダを残して `deactivate` で終了してください。
+エラーになった場合や、削除した2ファイルを確認できない場合は、実習時の場所と直前の記録を見直してください。片付け済みの場合もあるので、記録を作るためにシナリオを実行し直さないでください。`remaining` に名前が残る場合は、その名前を保存先と一緒に控えます。演習が片付けるのは上の2ファイルだけです。ほかのファイルは消さず、フォルダを残します。通常の有効化を使った場合は `deactivate` で終了し、Windowsで直接Pythonを呼び出していた場合はターミナルを閉じます。
 
-両方を確認できたら、次の1行目で空のフォルダだけを削除し、2行目で仮想環境の利用を終了します。
+両方を確認できたら、次の1行目で空のフォルダだけを削除します。通常の有効化を使った場合だけ2行目を実行し、Windowsで直接Pythonを呼び出していた場合はターミナルを閉じます。
 
 ```bash
 python -c "from pathlib import Path; Path('.h2-state').rmdir()"
 deactivate
 ```
 
-1行目でフォルダが空ではないと表示されたら、手動で削除せず、フォルダを残して `deactivate` で終了します。
+1行目でフォルダが空ではないと表示されたら、手動で削除せず、フォルダを残します。通常の有効化を使った場合は `deactivate` で終了し、Windowsで直接Pythonを呼び出していた場合はターミナルを閉じます。
 
 仮想環境は残ります。不要であれば、今回新しく作った演習フォルダの中にあることを確認してから、ファイル管理画面で `.venv` だけをごみ箱に移します。AWS側で削除するものはありません。
 
