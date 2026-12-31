@@ -16,7 +16,7 @@
 | --- | --- | --- |
 | [第2章　検索](../s02/h1/README.md)・AWS | 終了コード（　）／残存数（　）／4項目すべてが `absent` か（　） | ＿＿＿＿ |
 | [第3章　承認](../s03/h2/README.md)・PC | 保存先の一致（　）／`removed`（　）／`remaining`（　） | ＿＿＿＿ |
-| [第4章　情報保護](https://github.com/toma1110/aws-aip-c01-hands-on/tree/11bcec9a4558045e43ace7f9ed2339ca718d0259/sections/s04/h3)・AWS | CloudShellの `remaining`（　）／Guardrails一覧に対象があるか（　） | ＿＿＿＿ |
+| [第4章　情報保護](https://github.com/toma1110/aws-aip-c01-hands-on/tree/10345a74733a484fc15dd774b1a87a0712bdf9c0/sections/s04/h3)・AWS | CloudShellの `remaining`（　）／Guardrails一覧に対象があるか（　） | ＿＿＿＿ |
 | 第4章　情報保護・PC | `state_dir`（　）／`removed`（　）／`remaining`（　）／終了コード（　） | ＿＿＿＿ |
 | [第6章　評価](https://github.com/toma1110/aws-aip-c01-hands-on/blob/4bfe76a1ba2457635c5c228dff06208a7844fb10/sections/s06/h4/README.md)・PC | 今回の出力先（　）／`remaining`（　） | ＿＿＿＿ |
 
