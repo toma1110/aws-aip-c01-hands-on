@@ -38,7 +38,7 @@ cd aws-aip-c01-hands-on
 - **第10講**　同じ実行の終了コードと `cleanup.json` の `residual_count` がともに0で、4項目すべてが `absent` かを確認します。`unknown` は未確認です。
 - **第20講**　実習時と片付け時の保存先が一致し、`removed` に `tickets.json` と `audit.json` の両方があり、`remaining` が `[]` かを確認します。
 - **第28講**　CloudShellの `cleanup.json` とGuardrailsの一覧で、今回のGuardrailが残っていないことを確認してから、PCの今回の保存先だけを片付けます。`state_dir` がメモと一致し、`removed` に `baseline.json` と `improved.json` がそろい、`remaining` が `[]` で終了コードが0かを確認します。
-- **第42講**　今回の出力先だけを片付けて `remaining` が `[]` かを確認します。変更したファイルや追加したファイルが残ったら、削除を進めずに内容を確認します。
+- **第42講**　実習と同じ作業場所で、今回の出力先だけを片付けます。`cleanup` の終了コードが `0`、`remaining` が `[]`、今回の出力先が消えたことの3点を記録します。ファイルが残ったら削除を止め、内容を確認します。
 
 ## 講座の全10章
 
