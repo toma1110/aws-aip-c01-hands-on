@@ -40,6 +40,26 @@ class RegressionGateTests(unittest.TestCase):
     def test_baseline_passes(self):
         self.assertEqual(self.result("baseline")["decision"], "PASS")
 
+    def test_equal_decimal_averages_are_not_an_improvement(self):
+        dataset = copy.deepcopy(self.dataset)
+        normal, critical = dataset["scenarios"]["baseline"]
+        normal["baseline"]["quality"], critical["baseline"]["quality"] = 0.94, 0.90
+        normal["candidate"]["quality"], critical["candidate"]["quality"] = 0.93, 0.91
+
+        result = evaluate(dataset, self.config, "baseline")
+        self.assertEqual(result["average_quality"], {"baseline": 0.92, "candidate": 0.92})
+        self.assertFalse(result["average_quality_improved"])
+        self.assertEqual(result["decision"], "PASS")
+
+    def test_improvement_compares_averages_before_display_rounding(self):
+        for score, improved in ((0.91001, True), (0.90999, False)):
+            with self.subTest(score=score):
+                dataset = copy.deepcopy(self.dataset)
+                dataset["scenarios"]["baseline"][0]["candidate"]["quality"] = score
+                result = evaluate(dataset, self.config, "baseline")
+                self.assertEqual(result["average_quality"], {"baseline": 0.935, "candidate": 0.935})
+                self.assertIs(result["average_quality_improved"], improved)
+
     def test_average_improves_but_critical_failure_rolls_back(self):
         result = self.result("average-pass-critical-fail")
         self.assertTrue(result["average_quality_improved"])

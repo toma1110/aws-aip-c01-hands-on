@@ -1,6 +1,7 @@
 import json
 import math
 from decimal import Decimal
+from fractions import Fraction
 from pathlib import Path
 
 
@@ -79,10 +80,15 @@ def _validate_inputs(dataset, config, scenario):
     return cases
 
 
+def _mean_quality(cases, side):
+    # Compare the decimal scores exactly. Round only the values shown in the report.
+    return sum(Fraction(str(case[side]["quality"])) for case in cases) / len(cases)
+
+
 def evaluate(dataset, config, scenario):
     cases = _validate_inputs(dataset, config, scenario)
-    baseline_avg = sum(case["baseline"]["quality"] for case in cases) / len(cases)
-    candidate_avg = sum(case["candidate"]["quality"] for case in cases) / len(cases)
+    baseline_avg = _mean_quality(cases, "baseline")
+    candidate_avg = _mean_quality(cases, "candidate")
 
     hard, warnings, pending = [], [], []
     for case in cases:
@@ -139,7 +145,10 @@ def evaluate(dataset, config, scenario):
         "scenario": scenario,
         "dataset_version": dataset["dataset_version"],
         "config_version": config["config_version"],
-        "average_quality": {"baseline": round(baseline_avg, 4), "candidate": round(candidate_avg, 4)},
+        "average_quality": {
+            "baseline": float(round(baseline_avg, 4)),
+            "candidate": float(round(candidate_avg, 4)),
+        },
         "average_quality_improved": candidate_avg > baseline_avg,
         "hard_failures": hard,
         "warnings": warnings,
