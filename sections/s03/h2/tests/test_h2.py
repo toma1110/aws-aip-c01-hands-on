@@ -129,16 +129,42 @@ def test_deny_and_timeout_have_no_side_effect(decision, state_dir):
     assert _writes(state_dir) == []
 
 
-def test_schema_and_optimistic_lock_reject_before_write():
-    before = read_ticket("TKT-1001")
-    with pytest.raises(ValidationError):
-        safe_update("TKT-1001", "deleted", "Synthetic reason is long enough", 1, "REQ-ABC12345")
-    with pytest.raises(ValidationError):
-        safe_update("TKT-1001", "resolved", "Synthetic reason is long enough", 99, "REQ-ABC12345")
-    for reason in ("too short", "            "):
-        with pytest.raises(ValidationError, match="reason"):
-            safe_update("TKT-1001", "resolved", reason, 1, "REQ-ABC12345")
-    assert read_ticket("TKT-1001") == before
+def test_schema_and_optimistic_lock_reject_before_write(state_dir):
+    valid = dict(
+        ticket_id="TKT-1001",
+        status="resolved",
+        reason="調査対象の記録を確認した",
+        expected_version=1,
+        request_id="REQ-ABC12345",
+    )
+    paths = [state_dir / name for name in ("tickets.json", "audit.json")]
+    before = [path.read_bytes() for path in paths]
+    for field, value in (
+        ("ticket_id", "TKT-100"),
+        ("status", "deleted"),
+        ("expected_version", 99),
+        ("reason", "too short"),
+        ("reason", "            "),
+        ("reason", " 調査対象の記録を確認中 "),
+        ("request_id", "REQ-ABC1234"),
+        ("request_id", "REQ-ABC123456"),
+        ("request_id", "REQ-abc12345"),
+        ("request_id", "REQ-ABC1234_"),
+    ):
+        args = {**valid, field: value}
+        with pytest.raises(ValidationError, match=field):
+            safe_update(**args)
+        assert [path.read_bytes() for path in paths] == before
+        with pytest.raises(ToolError, match=field):
+            asyncio.run(mcp.call_tool("update_ticket_status", args))
+        assert [path.read_bytes() for path in paths] == before
+
+    asyncio.run(mcp.call_tool("update_ticket_status", valid))
+    assert read_ticket("TKT-1001")["version"] == 2
+    events = json.loads((state_dir / "audit.json").read_text(encoding="utf-8"))
+    assert len(events) == 1
+    assert events[0]["reason"] == valid["reason"]
+    assert events[0]["request_id"] == valid["request_id"]
 
 
 def _assert_bad_versions_rejected(request, state_dir):
