@@ -198,6 +198,30 @@ CloudShellに次のブロックを先頭の `(` から最後の `)` までまと
 
 </details>
 
+**最初の項目を正しく答えたら、必要な語もそろうでしょうか。** [q2](sample/queries.json) は「NET-503で最初に確認する項目は？」と尋ねます。次の二つは、同じ[手順書](sample/documents.json)を引用した練習用の回答です。実測例には含まれません。
+
+| 比べるもの | 内容 |
+| --- | --- |
+| 引用元の手順書（`runbook-network`） | NET-503 が増えた場合は、DNS、target health、timeout の順に確認する。 |
+| 回答A | 最初にDNSを確認します。[runbook-network] |
+| 回答B | DNS、target health、timeout の順に確認します。[runbook-network] |
+
+[実習スクリプト](scripts/run_h1_cloudshell.sh)では、どの質問でも検索結果の表記どおりに全手順を書くよう指示しています。q2の必要語（`required_terms`）は DNS、target health、timeout の3語です。
+
+回答AとBで、下のメモの「必要語は揃ったか」と「引用本文が回答の全主張を支えるか」にそれぞれ何と書きますか。
+
+<details>
+<summary>q2の二つの判定と記入例を開く</summary>
+
+| 回答 | 必要語は揃ったか（`answer_correctness`） | 引用本文が回答の全主張を支えるか・理由 |
+| --- | --- | --- |
+| A | いいえ（`false`）。target health と timeout が抜けています。 | はい。最初にDNSを確認するという説明は手順書と一致します。 |
+| B | はい（`true`）。3語ともあります。 | はい。三つの手順と順番が一致します。 |
+
+`faithfulness_proxy` はどちらも `true` です。この例では引用した手順書の本文に3語がそろっています。回答Aは質問の「最初の項目」には答えていますが、全手順を書く指示は満たしていません。正しい手順書が見つかっているので、まず回答と生成時の指示を照らし合わせましょう。
+
+</details>
+
 自分の結果でも、`citation_ids` の各文書IDを `retrieved` の `document_id` と照合し、該当する `text` と回答を一つずつ比べます。手順の順番が合っているか、本文にない評価や因果関係を付け加えていないかも確かめます。
 
 `faithfulness` は `null`、`faithfulness_rationale` は `MANUAL_REVIEW_REQUIRED` のままです。元の結果ファイルは変更せず、下の表をメモに写し、絞り込み前後の合計8回答について判定と理由を残してください。
