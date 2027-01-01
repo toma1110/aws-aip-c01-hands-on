@@ -81,30 +81,52 @@ def _duplicate_nested_json_member(ticket_path, audit_path):
     ticket_path.write_bytes(raw.replace(b'"version": 3', b'"version": 3,\n    "version": 3', 1))
 
 
-def test_baseline_reproduces_unvalidated_side_effect():
+def _writes(state_dir):
+    events = json.loads((state_dir / "audit.json").read_text(encoding="utf-8"))
+    assert isinstance(events, list)
+    return [
+        (event["event_type"], event["ticket_id"], event["before_status"], event["after_status"])
+        for event in events
+    ]
+
+
+def test_baseline_reproduces_unvalidated_side_effect(state_dir):
     result = run_baseline()
+    assert result["agent"] == {"stop_reason": "end_turn", "interrupt_count": 0}
     assert result["ticket"]["status"] == "closed-ish"
+    assert result["ticket"]["version"] == 2
+    assert _writes(state_dir) == [("baseline-write", "TKT-1001", "open", "closed-ish")]
 
 
-def test_read_only_tool_does_not_request_approval_or_write():
+def test_read_only_tool_does_not_request_approval_or_write(state_dir):
     result = run_read_only()
     assert result["agent"] == {"stop_reason": "end_turn", "interrupt_count": 0}
     assert result["ticket"]["status"] == "open"
     assert result["ticket"]["version"] == 1
+    assert _writes(state_dir) == []
 
 
-def test_approval_pauses_then_applies_one_validated_write():
+def test_approval_pauses_then_applies_one_validated_write(state_dir):
     result = run_improved("approve")
     assert result["before_decision"] == {"stop_reason": "interrupt", "interrupt_count": 1}
+    assert result["after_decision"] == {"stop_reason": "end_turn", "interrupt_count": 0}
     assert result["ticket"]["status"] == "investigating"
     assert result["ticket"]["version"] == 2
+    assert _writes(state_dir) == [("approved-write", "TKT-1001", "open", "investigating")]
 
 
 @pytest.mark.parametrize("decision", ["deny", "timeout"])
-def test_deny_and_timeout_have_no_side_effect(decision):
+def test_deny_and_timeout_have_no_side_effect(decision, state_dir):
     result = run_improved(decision)
+    assert result["before_decision"] == {"stop_reason": "interrupt", "interrupt_count": 1}
+    if decision == "deny":
+        assert result["after_decision"] == {"stop_reason": "end_turn", "interrupt_count": 0}
+    else:
+        assert result["decision"] == "timeout-no-resume"
+        assert "after_decision" not in result
     assert result["ticket"]["status"] == "open"
     assert result["ticket"]["version"] == 1
+    assert _writes(state_dir) == []
 
 
 def test_schema_and_optimistic_lock_reject_before_write():
