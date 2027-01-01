@@ -155,6 +155,8 @@ Test-Path -LiteralPath '.\.venv\Scripts\python.exe'
 
 #### シナリオとテスト
 
+**片付けだけを再開する方は、シナリオとテストを実行せず、[片付け](#片付け)へ進みます。**
+
 各コマンドを一つずつ実行し、[5つの出力を比べる](#5つの出力を比べる)の該当する表と照合してから次へ進みます。書き込みの有無をファイルでも確かめる場合は、先に[更新記録の見方](#書き込みの記録を確かめる任意)を読んでください。結果が違う、またはエラーが出た場合は止まり、片付けを実行しません。
 
 ```powershell
@@ -179,10 +181,10 @@ Test-Path -LiteralPath '.\.venv\Scripts\python.exe'
 
 ```powershell
 & .\.venv\Scripts\python.exe -m pytest -q
-& .\.venv\Scripts\python.exe -X utf8 -c "from pathlib import Path; print(Path('.h2-state').resolve())"
+$LASTEXITCODE
 ```
 
-保存先が控えと一致することも確認します。片付けだけを再開するときは、シナリオを実行せず、下の片付けへ進みます。
+テストの直後に終了コードを確認します。結果に `12 passed` と表示され、終了コードが `0` なら次へ進みます。テストは別の一時フォルダを使うので、実習の `.h2-state` にある2ファイルは残っています。
 
 #### 片付け
 
@@ -198,7 +200,7 @@ Test-Path -LiteralPath '.\.venv\Scripts\python.exe'
 & .\.venv\Scripts\python.exe -m approval_demo.scenario cleanup --state-dir .h2-state
 ```
 
-出力の `removed` に `tickets.json` と `audit.json` の両方があり、`remaining` が `[]` のときだけ続けます。それ以外はそこで止め、手動でファイルを削除しません。
+保存先と一緒に、削除したファイル（`removed`）と残ったファイルなど（`remaining`）を記録します。`removed` に `tickets.json` と `audit.json` の両方があり、`remaining` が `[]` のときだけ続けます。それ以外はフォルダを残し、手動でファイルを削除しません。
 
 ```powershell
 & .\.venv\Scripts\python.exe -c "from pathlib import Path; Path('.h2-state').rmdir()"
@@ -324,6 +326,10 @@ python -m approval_demo.scenario timeout --state-dir .h2-state
 python -m pytest -q
 ```
 
+**別のコマンドを実行する前に**、PowerShellでは `$LASTEXITCODE`、macOS・Linuxでは `echo $?` でテストの終了コードを確認します。結果に `12 passed` と表示され、終了コードが `0` なら12件とも成功です。異なる場合は[想定と異なる場合](#想定と異なる場合)を確認します。
+
+**テストに合格しても、実習のファイルは残ります。** テストは別の一時フォルダを使います。5つのシナリオで使った `.h2-state` の2ファイルは、この後の[後片付け](#後片付け)で保存先を照合してから削除します。
+
 次を検査します。
 
 - 弱いbaselineで意図しない値が書き込まれる
@@ -335,7 +341,7 @@ python -m pytest -q
 - 要求IDの `REQ-` の後が7文字、9文字、または小文字を含む場合は、チケットも更新記録も変わらない
 - 同じ要求の再送では、最初の更新結果を返し、チケットを二重に更新しない
 - 同じ要求IDで変更先、理由、または更新前に確認したバージョンを変えた場合は、更新を拒否する
-- cleanup後に生成状態が残らない
+- `cleanup` は実習用の `tickets.json` と `audit.json` だけを削除し、ほかのファイルがあれば残して `remaining` にその名前を返す
 
 ### 承認後も更新を止めるのはどんなときか
 
