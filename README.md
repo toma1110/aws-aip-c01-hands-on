@@ -49,7 +49,7 @@ cd aws-aip-c01-hands-on
 | 第3章 | エージェント・Strands・MCP・[第15〜19講・第21講の演習と第20講の記入例](sections/s03/README.md) |
 | 第4章 | AI安全性・セキュリティ・ガバナンス・[第24講の請求先変更と第25〜27講・第29講の演習](sections/s04/README.md) |
 | 第5章 | コスト・性能・可観測性・[第32講の2分演習と費用・待ち時間・運用改善を考える6問](sections/s05/README.md) |
-| 第6章 | 評価・テスト・トラブルシューティング・[H4の手順・第43講の4分演習・評価と原因調査の復習6問](sections/s06/README.md) |
+| 第6章 | 評価・テスト・トラブルシューティング・[第41・43講の演習、H4の手順と復習6問](sections/s06/README.md) |
 | 第7章 | [試験で迷いやすい比較30選と復習先](sections/s07/README.md) |
 | 第8章 | Domain別の知識定着問題100問・[迷った一問の復習メモ](sections/s08/README.md) |
 | 第9章 | [模擬試験2回の時間配分と復習メモ](sections/s09/README.md) |
