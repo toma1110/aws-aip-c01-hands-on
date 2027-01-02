@@ -169,7 +169,9 @@ CloudShellに次のブロックを先頭の `(` から最後の `)` までまと
 
 ### 検索条件を採用するか
 
-`retrieval-results.json` で各質問の `retrieved_ids` と `sample/queries.json` の `relevant_ids` を照合し、正解文書の順位を確かめます。`metrics.json` の `baseline`（絞り込みなし）と `improved`（手順書に絞り込み）で、絞り込み前後の `recall_at_2` と `mrr` を比べます。
+手順2でCloudShellのホームに置いた `~/queries.json`（配布元は [sample/queries.json](sample/queries.json)）を開きます。質問の `id` と、正解文書のID（`relevant_ids` にある1件）を確認します。
+
+次に、今回の `retrieval-results.json` で、`baseline`（絞り込みなし）と `improved`（手順書に絞り込み）のそれぞれから、同じ質問の `query_id` を探します。`retrieved_ids` の先頭が1位、次が2位です。正解文書の順位を質問ごとに確認したら、`metrics.json` で両条件の `recall_at_2` と `mrr` を比べます。
 
 - `recall_at_2` は正解文書が上位2件に入った質問の割合です。
 - `mrr` は正解が1位なら1、2位なら0.5、圏外なら0として、4問の値を平均します。順位を記録する欄には、正解が上位2件にない場合「圏外」と書きます。
@@ -228,7 +230,24 @@ CloudShellに次のブロックを先頭の `(` から最後の `)` までまと
 
 自分の結果でも、`citation_ids` の各文書IDを `retrieved` の `document_id` と照合し、該当する `text` と回答を一つずつ比べます。手順の順番が合っているか、本文にない評価や因果関係を付け加えていないかも確かめます。
 
-`faithfulness` は `null`、`faithfulness_rationale` は `MANUAL_REVIEW_REQUIRED` のままです。元の結果ファイルは変更せず、下の表をメモに写し、絞り込み前後の合計8回答について判定と理由を残してください。
+### 検索順位と回答を同じ行に記録する
+
+下の8行の記入欄を手元のメモに写します。**条件（`phase`）と質問（`query_id`）の両方が一致する行**に、検索結果で確認した順位と、同じ実行の `generation-details.json` で調べた回答の判定を書きます。このファイルでは質問ごとに絞り込み前と後の回答が交互に並びます。表は条件ごとに4問ずつ並ぶので、上から順に写すと対応がずれます。
+
+<details>
+<summary>2件目の回答はどの行に書くか（2026年12月27日の実測例）</summary>
+
+回答ファイルの2件目は `improved` の `q1` なので、記入欄の**5行目**に書きます。認証障害の手順書 `runbook-auth` が1位で、回答もトークンの発行元、時刻のずれ、鍵のローテーションの順に説明しています。次のように記入します。
+
+| phase | query_id | 正解順位 | 必要語は揃ったか | 引用本文が回答の全主張を支えるか・理由 |
+| --- | --- | ---: | --- | --- |
+| improved | q1 | 1位 | はい | はい。確認する3項目も順番も、引用した手順書と一致する。 |
+
+記入欄の**2行目**（`baseline` の `q2`）に対応するのは、回答ファイルの3件目です。こちらはネットワーク障害の質問で、正解の `runbook-network` は2位でした。自分の記録には、今回の実行で得た順位と回答を使ってください。
+
+</details>
+
+`faithfulness` は `null`、`faithfulness_rationale` は `MANUAL_REVIEW_REQUIRED` のままです。元の結果ファイルは変更せず、8回答すべての判定と理由をメモに残してください。
 
 | phase | query_id | 正解順位 | 必要語は揃ったか | 引用本文が回答の全主張を支えるか・理由 |
 | --- | --- | ---: | --- | --- |
