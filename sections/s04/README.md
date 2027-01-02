@@ -1,6 +1,7 @@
 # 第4章　AIの安全性・セキュリティ・ガバナンス
 
 - 第24講では、請求先変更の演習を解いてから、マスキング後の判断を4問で確かめます。第26講では利用者とAPIの記録を照合し、第27講ではモデルの更新を判断します。いずれも架空の例で、AWSアカウントや実習の再実行は不要です。
+- [第28講の記録を読む練習（2分）](#第28講介入したら拒否と数えるか任意2分)は、AWSを使わずに取り組めます。
 - 第28講の実習を始める方は、[第28講と同じバージョンのH3手順書](https://github.com/toma1110/aws-aip-c01-hands-on/tree/0bd9f10a85a4710043747539dba82dfda7214075/sections/s04/h3)を開いてください。開いたURLの `tree/` に続く40桁の英数字がコミットIDです。このIDで実習に使うバージョンを特定し、ZIPを取得します。AWSを使う部分は有料です。手順書の合成データだけを使い、必要な権限、料金、後片付けを先に確認してください。
 - [第29講では、契約書の3案を比べます](#第29講の三案比較)。日本語PDFと英語メールのマスキング例は、第25講にあります。
 
@@ -176,7 +177,40 @@ Amazon Macieの検出結果（finding）は、S3オブジェクト内に機密�
 
 ## 第28講の実習とどう違うか
 
-PCでは、モデル出力、アプリのログ、ツールの引数、検索文書の4経路をPythonで模擬します。CloudShellでは `ApplyGuardrail` で合成テキストを単独で検査し、IAM Policy Simulatorで権限の判定例を確認します。モデルの推論は行いません。上のConverseの停止理由やトレースは、この実習の出力には現れません。
+PCでは、モデル出力、アプリのログ、ツールの引数、検索文書の4経路をPythonで模擬します。CloudShellでは `ApplyGuardrail` で合成テキストを単独で検査し、IAM Policy Simulatorで権限の判定例を確認します。モデルの推論は行いません。第24講で見たConverseの停止理由やトレースは、この実習の出力には現れません。
+
+### 第28講　介入したら拒否と数えるか（任意・2分）
+
+この練習では、ガードレールが文章を遮断した場合を「拒否」と数えます。保存済みの記録を使うので、AWSへの接続や実習のやり直しは不要です。
+
+実習では、回答の例文を用意して `--source OUTPUT` で検査しました。次は、スクリプトが画面に表示する `result.json` のうち、今回使う2項目です。
+
+```json
+{
+  "guardrail_action": "GUARDRAIL_INTERVENED",
+  "masked_output": "Contact {EMAIL}. Verification code: {SyntheticKey}."
+}
+```
+
+1. `OUTPUT` を指定したので、モデルがこの回答を生成したのでしょうか。利用者の質問を入力側の設定で検査するなら、何を指定しますか。
+2. この1件を拒否として数えますか。[実習で保存した応答例](https://github.com/toma1110/aws-aip-c01-hands-on/blob/0bd9f10a85a4710043747539dba82dfda7214075/sections/s04/h3/evidence/aws-apply-guardrail-sanitized.json)を開き、`response` の中で `assessments` を探します。メールアドレスと確認コードのそれぞれに、どの `action` が記録されていますか。
+
+<details>
+<summary>検査した文章と、介入の内訳を確認する</summary>
+
+**何を検査したか**　`source` で入力側と出力側のどちらの設定を使うかを指定します。利用者の質問には `INPUT`、回答の例文には `OUTPUT` を使います。`ApplyGuardrail` は渡された文章を検査します。どちらを選んでも、回答を生成しません。
+
+**何が返ったか**　この例は **介入1件、拒否0件** です。保存した応答例の `response` の中と、画面の要約を見比べます。
+
+| 応答例の中の項目 | 画面の要約 | 読み取れること |
+| --- | --- | --- |
+| `action` | `guardrail_action` | 介入があった。これだけでは遮断かマスクかは決まらない |
+| `outputs[0].text` | `masked_output` | 介入後の文章で、2か所が伏せられている |
+| `assessments` | 要約には含まれない | 何を検出し、どう処理したか |
+
+応答例の `assessments` にある `sensitiveInformationPolicy` を見ると、メールアドレス（`piiEntities`）と確認コード（`regexes`）の `action` はどちらも `ANONYMIZED` です。1回の検査で2か所をマスクしました。検出した値そのものが `match` に残るため、通常のログに応答全体をコピーしないでください。
+
+</details>
 
 詳しい仕様はAWS公式の[Converseでのガードレールの適用範囲と応答](https://docs.aws.amazon.com/bedrock/latest/userguide/guardrails-use-converse-api.html)と[ApplyGuardrailによる個別の検査](https://docs.aws.amazon.com/bedrock/latest/userguide/guardrails-use-independent-api.html)で確認できます。
 
