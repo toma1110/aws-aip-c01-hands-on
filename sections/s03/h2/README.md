@@ -38,9 +38,34 @@ Strands Agentsは、モデルやツールを組み合わせてエージェント
 
 初めて実行する方は、ここから進めてください。途中でターミナルを閉じた方は、[同じ実習を再開する](#同じ実習を再開する)に進みます。
 
-講義の資料リンクから [H2の配布リポジトリ](https://github.com/toma1110/aws-aip-c01-hands-on) を開き、「Code」からZIPをダウンロードします。ZIPを展開し、展開先の `sections/s03/h2` フォルダへ移動します。READMEと `requirements.txt` があることを確認してからターミナルを開きます。
+[H2の配布リポジトリ](https://github.com/toma1110/aws-aip-c01-hands-on) の「Code」からZIPをダウンロードし、新しい場所に展開します。展開先の `sections/s03/h2` フォルダでターミナルを開きます。以降は自分のOSのコマンドだけを1行ずつ実行し、エラーが出たらそこで止めてください。
 
-各シナリオは `.h2-state` 内の合成チケットと監査記録を初期化します。新しく展開したフォルダで次を確認します。既存の環境やデータを使い回さないでください。自分のOSに合うコマンドだけを、1行ずつ実行してください。エラーが出たら次へ進まず、その内容を確認します。
+### ターミナルで作業場所を確認する
+
+**Windows PowerShell**
+
+```powershell
+(Get-Location).Path
+Get-ChildItem -Name
+```
+
+**macOS・Linux**
+
+```bash
+pwd
+ls -1
+```
+
+次の2点を確認します。
+
+- 最初のコマンドで表示されたパスが今回の展開先で、末尾が `sections/s03/h2`（Windowsでは `sections\s03\h2`）になっている。
+- 一覧に `approval_demo` フォルダと `requirements.txt` がある。第28講のフォルダにも `requirements.txt` があるので、`approval_demo` まで確認します。
+
+違う場所なら、そこで仮想環境を作らず、今回展開した `sections/s03/h2` でターミナルを開き直し、上の2行をもう一度実行します。
+
+### Pythonと既存のファイルを確認する
+
+各シナリオは `.h2-state` 内の合成チケットと監査記録を初期化します。実習用の仮想環境や以前の結果が残っていないか、先に確認します。
 
 **Windows PowerShell**
 
@@ -56,7 +81,7 @@ python3 --version
 python3 -c "import os; print([p for p in ('.venv', '.h2-state') if os.path.lexists(p)])"
 ```
 
-Pythonは3.10以上、2つ目の結果は `[]` であることを確認します。名前が表示された場合はそこで止め、何も削除せず、ZIPを別の新しい場所に展開して同じ確認から始めます。
+Pythonは3.10以上、2つ目の結果は `[]` であることを確認します。`[]` は、今いる場所に `.venv` も `.h2-state` もないという意味です。名前が表示された場合はそこで止め、何も削除せず、ZIPを別の新しい場所に展開して[作業場所の確認](#ターミナルで作業場所を確認する)から始めます。
 
 **Windows PowerShell**
 
@@ -79,7 +104,7 @@ Ubuntuで `ensurepip is not available` と表示されることがあります�
 有効化した後、まずPythonが新しいH2フォルダ内の仮想環境から起動していることを確認します。
 
 ```bash
-python -c "import sys; print(sys.executable)"
+python -X utf8 -c "import sys; print(sys.executable)"
 ```
 
 表示された Python のフルパスを、再開用に控えます。今回展開した `sections/s03/h2` の中の `.venv` を指していることを確認してください。別の場所ならインストールに進まず、フォルダと仮想環境を確認します。
@@ -106,7 +131,7 @@ python -m pip check
 次の1行で、チケットと監査記録の保存先を確認します。初回はパスを控えます。このコマンドではフォルダは作られません。再開時にすでに控えがあれば、そのパスと一致するか確かめます。
 
 ```bash
-python -c "from pathlib import Path; print(Path('.h2-state').resolve())"
+python -X utf8 -c "from pathlib import Path; print(Path('.h2-state').resolve())"
 ```
 
 初回はこのまま[5つの出力を比べる](#5つの出力を比べる)に進みます。再開時は下の注意を読んでから、続きの操作を選びます。
@@ -216,7 +241,7 @@ $LASTEXITCODE
 
 1. 控えたパスの `.venv` の直前までが、前回使った `h2` フォルダです。そこでターミナルを開きます。Windows PowerShell で移動する例は `Set-Location -LiteralPath 'D:\学習 資料\aws-aip-c01-hands-on-main\sections\s03\h2'` です。引用符の中は自分の展開先に置き換えてください。
 2. 前回この実習で作った仮想環境を使います。Windows PowerShellで通常どおり有効化できる場合は `.\.venv\Scripts\Activate.ps1` を実行します。スクリプト実行制限で止まる場合は、[PowerShellで直接起動する手順](#windows-powershellで仮想環境を直接使う)に進みます。macOS・Linuxは `source .venv/bin/activate` です。`venv` の作成は繰り返しません。
-3. 通常の有効化では `python -c "import sys; print(sys.executable)"` の出力を、ドライブ名や親フォルダを含めて控えたパスと照合します。Windowsで直接Pythonを呼ぶ場合は、[PowerShellで直接起動する手順](#windows-powershellで仮想環境を直接使う)を確認します。別の場所を指していたら、インストールせずに手順1へ戻ります。
+3. 通常の有効化では `python -X utf8 -c "import sys; print(sys.executable)"` の出力を、ドライブ名や親フォルダを含めて控えたパスと照合します。Windowsで直接Pythonを呼ぶ場合は、[PowerShellで直接起動する手順](#windows-powershellで仮想環境を直接使う)を確認します。別の場所を指していたら、インストールせずに手順1へ戻ります。
 4. パッケージの導入前や途中で止めた場合は[パッケージのインストール](#パッケージをインストールする)から、インストール済みなら[準備の確認](#準備ができたか確かめる)から進めます。すでにシナリオを実行した方は、保存先 `.h2-state` のパスも照合します。控えがない場合や場所が違う場合は、シナリオも片付けも実行せずに止めてください。
 
 **次のシナリオを実行すると、直前のチケットと監査記録は初期化されます。** 前回の結果を記録してから、続きのシナリオを選んでください。片付けだけが残っている場合は、シナリオを再実行せずに[後片付け](#後片付け)へ進みます。
@@ -379,7 +404,7 @@ Windowsでの確認時には、依存パッケージの `IncompleteFieldDefiniti
 シナリオやテストが終了したら、まず保存先をもう一度表示します。
 
 ```bash
-python -c "from pathlib import Path; print(Path('.h2-state').resolve())"
+python -X utf8 -c "from pathlib import Path; print(Path('.h2-state').resolve())"
 ```
 
 **準備で控えたパスと一致したときだけ**、次の1行でチケットと監査記録を削除します。展開した場所が違えば、同じ `.h2-state` という名前でも別の保存先です。場所が違う、または分からないときは、ここで止めて実習に使ったフォルダを確認してください。
