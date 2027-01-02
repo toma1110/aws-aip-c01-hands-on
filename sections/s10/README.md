@@ -16,7 +16,7 @@
 | --- | --- | --- |
 | [第2章　検索](../s02/h1/README.md)・AWS | `H1_RUN_ID`（　）／「確認先」の実行ID（　）／終了コード（　）／残存数（　）／4項目すべてが `absent` か（　） | ＿＿＿＿ |
 | [第3章　承認](../s03/h2/README.md)・PC | 保存先の一致（　）／`removed`（　）／`remaining`（　） | ＿＿＿＿ |
-| [第4章　情報保護](https://github.com/toma1110/aws-aip-c01-hands-on/tree/10345a74733a484fc15dd774b1a87a0712bdf9c0/sections/s04/h3)・AWS | 実行ID（　）／結果フォルダ名（　）／`checked_exact_name`（　）／`remaining`（　）／一覧に同名のGuardrailがあるか（　） | ＿＿＿＿ |
+| [第4章　情報保護](https://github.com/toma1110/aws-aip-c01-hands-on/tree/0bd9f10a85a4710043747539dba82dfda7214075/sections/s04/h3)・AWS | 実行ID（　）／結果フォルダ名（　）／`checked_exact_name`（　）／`remaining`（　）／一覧に同名のGuardrailがあるか（　） | ＿＿＿＿ |
 | 第4章　情報保護・PC | `state_dir`（　）／`removed`（　）／`remaining`（　）／終了コード（　） | ＿＿＿＿ |
 | [第6章　評価](https://github.com/toma1110/aws-aip-c01-hands-on/blob/fe88f9cee4bbda0e82a8ab78a71df4757e5cc4ce/sections/s06/h4/README.md)・PC | 作業場所と出力先（　）／`cleanup` の終了コード（　）／`remaining`（　）／今回の出力先は消えたか（　） | ＿＿＿＿ |
 
