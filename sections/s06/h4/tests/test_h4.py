@@ -40,6 +40,51 @@ class RegressionGateTests(unittest.TestCase):
     def test_baseline_passes(self):
         self.assertEqual(self.result("baseline")["decision"], "PASS")
 
+    def test_load_json_rejects_repeated_names_in_one_object(self):
+        path = Path(self.temp_dir.name) / "gate-v1.json"
+        for raw in (
+            '{"hard": {}, "hard": {}}',
+            '{"warning": {"limit": 0.1, "limit": 0.1}}',
+            r'{"warning": {"limit": 0.1, "l\u0069mit": 0.2}}',
+        ):
+            with self.subTest(raw=raw):
+                path.write_text(raw, encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "gate-v1.json.*重複"):
+                    load_json(path)
+        path.write_text('{"a": {"quality": 1}, "b": {"quality": 0}}', encoding="utf-8")
+        self.assertEqual(load_json(path), {"a": {"quality": 1}, "b": {"quality": 0}})
+
+    def test_duplicate_check_cannot_decide_or_remove_an_earlier_result(self):
+        root = Path(self.temp_dir.name)
+        data = root / "datasets" / "golden-v1.json"
+        config = root / "configs" / "gate-v1.json"
+        data.parent.mkdir()
+        config.parent.mkdir()
+        config.write_text(json.dumps(self.config), encoding="utf-8")
+        original = json.dumps(self.dataset)
+        field = '"required_check_passed": true'
+        self.assertIn(field, original)
+        with mock.patch.object(cli, "ROOT", root):
+            data.write_text(original, encoding="utf-8")
+            self.assertEqual(self.run_cli("baseline", "previous").returncode, 0)
+            saved = self.state_root / "previous" / "baseline.json"
+            before = saved.read_bytes()
+            for first, last in (("false", "true"), ("true", "false")):
+                with self.subTest(first=first):
+                    pair = f'"required_check_passed": {first}, "required_check_passed": {last}'
+                    data.write_text(original.replace(field, pair, 1), encoding="utf-8")
+                    output_name = f"new-{first}"
+                    run = self.run_cli("baseline", output_name)
+                    self.assertEqual(run.returncode, 1)
+                    self.assertEqual(run.stdout, "")
+                    self.assertIn("golden-v1.json", run.stderr)
+                    self.assertIn("required_check_passed", run.stderr)
+                    self.assertIn("重複", run.stderr)
+                    self.assertFalse((self.state_root / output_name).exists())
+                    cleanup = self.run_cli("cleanup", "previous")
+                    self.assertIn(str(saved), json.loads(cleanup.stdout)["remaining"])
+                    self.assertEqual(saved.read_bytes(), before)
+
     def test_equal_decimal_averages_are_not_an_improvement(self):
         dataset = copy.deepcopy(self.dataset)
         normal, critical = dataset["scenarios"]["baseline"]

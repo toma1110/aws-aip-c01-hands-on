@@ -6,7 +6,18 @@ from pathlib import Path
 
 
 def load_json(path):
-    return json.loads(Path(path).read_text(encoding="utf-8"))
+    source = Path(path)
+
+    # Check before building a dict, which would keep only the last value.
+    def unique_fields(pairs):
+        fields = {}
+        for name, value in pairs:
+            if name in fields:
+                raise ValueError(f"{source.name} で項目名 {name!r} が重複しています。入力元を確認してください。")
+            fields[name] = value
+        return fields
+
+    return json.loads(source.read_text(encoding="utf-8"), object_pairs_hook=unique_fields)
 
 
 def _check_number(value, path, *, unit_interval=False, positive=False):
