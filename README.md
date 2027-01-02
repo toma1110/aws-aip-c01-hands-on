@@ -37,7 +37,7 @@ cd aws-aip-c01-hands-on
 
 - **第10講**　「確認先」のフォルダ名にある実行IDを `H1_RUN_ID` と照合します。同じ実行の終了コードと `cleanup.json` の `residual_count` がともに0で、4項目すべてが `absent` かを確認します。`unknown` は未確認です。
 - **第20講**　実習時と片付け時の保存先が一致し、`removed` に `tickets.json` と `audit.json` の両方があり、`remaining` が `[]` かを確認します。
-- **第28講**　AWSでは、実行IDから決まる名前を結果フォルダと `cleanup.json` の `checked_exact_name` で照合します。`remaining` が `[]` で、Guardrailsの一覧にも同じ名前がないことを確認してから、PCの今回の保存先だけを片付けます。`state_dir` がメモと一致し、`removed` に `baseline.json` と `improved.json` がそろい、`remaining` が `[]` で終了コードが0かを確認します。
+- **第28講**　AWSでは、実行IDから決まる名前を結果フォルダと `cleanup.json` の `checked_exact_name` で照合します。`remaining` が `[]` で、Guardrailsの一覧にも同じ名前がないことを確認してから、PCの片付けに進みます。PCでは、実習時のメモの1行目（作業場所のフルパス）と2行目（その中の保存先）を両方照合します。どちらか一方でも一致を確かめられなければ、削除せずに止めます。照合した2行は片付け結果と一緒に残します。片付け後は `state_dir` が2行目と一致し、`removed` に `baseline.json` と `improved.json` がそろい、`remaining` が `[]` で終了コードが0かを確認します。
 - **第42講**　実習と同じ作業場所で、今回の出力先だけを片付けます。`cleanup` の終了コードが `0`、`remaining` が `[]`、今回の出力先が消えたことの3点を記録します。ファイルが残ったら削除を止め、内容を確認します。
 
 ## 講座の全10章
