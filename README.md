@@ -13,7 +13,7 @@ Udemy講座の実習手順と復習用のメモをまとめています。[MIT L
 | 第2章・[第10講 H1 検索と回答の比較](sections/s02/h1/README.md) | AWS CloudShell | 同じ4問で手順書に絞る前後を比較。検索順位が上がっても、回答のすべてに根拠があるか。 |
 | 第3章・[第20講 H2 書き込み前の承認](sections/s03/h2/README.md) | PCでPython 3.10以上 | 承認、拒否、時間切れで、処理は再開したか。チケットは更新されたか。 |
 | 第4章・[第28講 H3 情報保護と権限](https://github.com/toma1110/aws-aip-c01-hands-on/tree/0bd9f10a85a4710043747539dba82dfda7214075/sections/s04/h3) | PCでPython 3.10以上とAWS CloudShell | PCで出力・ログ・ツール引数・検索文書を比較。AWSでは何を保護できるか、どのGuardrailに対する操作を許可する設定か。 |
-| 第6章・[第42講 H4 更新の判断](https://github.com/toma1110/aws-aip-c01-hands-on/blob/fe88f9cee4bbda0e82a8ab78a71df4757e5cc4ce/sections/s06/h4/README.md) | PCでPython 3.11以上 | 固定データで品質、遅延、費用を比較。平均が改善しても更新を止めるのはどんな場合か。 |
+| 第6章・[第42講 H4 更新の判断](https://github.com/toma1110/aws-aip-c01-hands-on/blob/42e9148f8cff780ca797ea9bc4cde2ccbce56eeb/sections/s06/h4/README.md) | PCでPython 3.11以上 | 固定データで品質、遅延、費用を比較。平均が改善しても更新を止めるのはどんな場合か。 |
 
 ### 教材の取り方
 
